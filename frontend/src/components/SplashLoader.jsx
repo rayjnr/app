@@ -37,15 +37,16 @@ export default function SplashLoader({ onDone }) {
     const min = setTimeout(() => {
       if (!cancelled) setProgress((p) => Math.max(p, 1));
     }, 1800);
+    // Hard ceiling — if assets stall, fade to menu anyway. Inlined so this
+    // mount-only effect doesn't capture a stale `finish` closure.
     const max = setTimeout(() => {
-      if (!cancelled) finish();
+      if (cancelled) return;
+      setDone(true);
+      setTimeout(() => onDone?.(), 480);
     }, 4500);
 
     return () => { cancelled = true; clearTimeout(min); clearTimeout(max); };
-    // Effect is intentionally mount-only — `onDone` is stable in our usage,
-    // and the asset list is a fixed constant.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onDone]);
 
   const finish = useCallback(() => {
     setDone(true);
