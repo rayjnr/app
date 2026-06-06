@@ -698,7 +698,12 @@ export class CrowdRunner {
 
   _spawnBoss() {
     const tier = this.bossesDefeated;
-    const hp = 28 + tier * 22;
+    // Dramatically beefier bosses so the fight actually feels like a duel.
+    // Tier 0 (Mk I @ 500m):   80 HP
+    // Tier 1 (Mk II @ 1000m): 150 HP
+    // Tier 2 (Mk III @ 1500m): 230 HP
+    // Tier 3+ keep scaling
+    const hp = 80 + tier * 70;
     this.boss = {
       x: 0, z: this.spawnZ + 10, targetZ: 12,
       hp, maxHp: hp, locked: false, dying: false, dyingT: 0,
