@@ -90,12 +90,9 @@ A polished pirate-themed crowd runner ("Captnhack Attack"): lead a single captai
 - **P2**: Daily seeded run + global leaderboard tab
 
 ## Recent Changes (Feb 2026)
-- Wave density **halved** across all tiers per user request:
-  - Tier 0 (pre-Mk I): swarmMul 3 → 2
-  - Tier 1 (pre-Mk II): swarmMul 8 → 6
-  - Tier 2 (pre-Mk III): swarmMul 25 → 18
-  - Tier 3+: swarmMul 50 → 35, scaling +15/tier
-- Verified via QA playtest (2026-02): each tier shows healthy ramp — 2→11 enemies pre-Mk I, ~60 pre-Mk II, ~486 pre-Mk III, ~1,700 post-Mk III. Waves feel light then thicken into the bone tide as designed.
+- **Speed ramp slowed**: `distance/45` → `distance/140`. Max speed (42) no longer hit until ~2800m. First kilometre stays comfortable.
+- **No more enemy walls**: swarm size hard-capped at 70, multipliers cut massively (tier 0→1.2, tier 1→2.2, tier 2→3.5, tier 3+ ramps gently). Lateral spread tightened to ±0.55 so groups read as charging bands, not solid horizon lines.
+- Verified via QA playtest (2026-02): tier 2 caps at ~63, tier 3+ at 70, no walls. Speeds at 500/1000/1500/2000m = 25.7/29.2/32.8/36.3.
 
 ## Test Credentials
 No auth. Leaderboard accepts any captain name (1–16 chars).

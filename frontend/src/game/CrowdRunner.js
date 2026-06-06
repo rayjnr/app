@@ -365,8 +365,9 @@ export class CrowdRunner {
     const biomeIdx = Math.floor(this.distance / 350) % BIOMES.length;
     this.biome = BIOMES[biomeIdx];
 
-    // Movement
-    this.speed = Math.min(MAX_SPEED, BASE_SPEED + this.distance / 45);    // ~2× faster ramp
+    // Movement — gentle linear ramp; max speed reached around 2400m so the
+    // first kilometre stays comfortable and the late game still has bite.
+    this.speed = Math.min(MAX_SPEED, BASE_SPEED + this.distance / 140);
     this.distance += this.speed * dt;
 
     // Power-up timers
@@ -691,24 +692,26 @@ export class CrowdRunner {
   }
 
   _spawnEnemyGroup() {
-    // Swarm size ramps with how many bosses you've beaten so the first two
-    // fights are survivable. After Mk II the bone tide starts in earnest.
+    // Swarm size now caps at ~waves, never walls. Even the post-Mk III bone
+    // tide stays as a thick cluster instead of a solid line across the bridge.
     const tier = this.bossesDefeated;
     let swarmMul;
-    if (tier === 0) swarmMul = 2;           // pre-Mk I  → easy intro
-    else if (tier === 1) swarmMul = 6;      // pre-Mk II → light tide
-    else if (tier === 2) swarmMul = 18;     // pre-Mk III → big but fair
-    else swarmMul = 35 + (tier - 2) * 15;   // post-Mk III → climbing
+    if (tier === 0) swarmMul = 1.2;          // pre-Mk I  → just a taste
+    else if (tier === 1) swarmMul = 2.2;     // pre-Mk II → small band
+    else if (tier === 2) swarmMul = 3.5;     // pre-Mk III → solid pack
+    else swarmMul = 4.5 + (tier - 2) * 0.6;  // post-Mk III → climbs gently
 
-    const base = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
-    const n = base * swarmMul;
+    const base = 3 + Math.floor(this.distance / 90) + (Math.random() * 3 | 0);
+    // Hard ceiling so we never produce a wall.
+    const n = Math.min(70, Math.round(base * swarmMul));
     const scattered = [];
+    // Tighter lateral spread so the group reads as a charging band, not a row.
     for (let i = 0; i < n; i++) {
-      scattered.push({ ox: rand(-0.95, 0.95), oz: rand(-0.6, 1.0) });
+      scattered.push({ ox: rand(-0.55, 0.55), oz: rand(-0.6, 1.0) });
     }
     this.enemyGroups.push({
       z: this.spawnZ + 5,
-      count: Math.min(4000, n),
+      count: n,
       scattered,
       resolved: false,
       chargeSpeed: Math.min(11, rand(5, 8) + this.distance / 280),
