@@ -144,6 +144,37 @@ export class CrowdRunner {
     this.dead = false;
     this._screenShakeT = 0;
 
+    // Preload the captain character image (used to render the player on the bridge).
+    // Chroma-key the solid black background to transparent at load.
+    this.captainImg = new Image();
+    this.captainImgReady = false;
+    this.captainImg.crossOrigin = 'anonymous';
+    this.captainImg.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = this.captainImg.naturalWidth;
+        c.height = this.captainImg.naturalHeight;
+        const cctx = c.getContext('2d');
+        cctx.drawImage(this.captainImg, 0, 0);
+        const data = cctx.getImageData(0, 0, c.width, c.height);
+        const px = data.data;
+        for (let i = 0; i < px.length; i += 4) {
+          // any near-black pixel becomes transparent
+          if (px[i] < 28 && px[i + 1] < 28 && px[i + 2] < 28) {
+            px[i + 3] = 0;
+          }
+        }
+        cctx.putImageData(data, 0, 0);
+        this.captainSprite = c;
+        this.captainImgReady = true;
+      } catch (e) {
+        // fall back to direct image if canvas access blocked
+        this.captainSprite = this.captainImg;
+        this.captainImgReady = true;
+      }
+    };
+    this.captainImg.src = '/images/character.png';
+
     this.reset(true);
     this._resize();
   }
@@ -197,8 +228,13 @@ export class CrowdRunner {
     const H = this.canvas.height / this.dpr;
     this.world = { W, H, horizonY: H * 0.32, groundY: H * 0.96 };
     this.player = { x: 0, z: PLAYER_Z, targetX: 0 };
-    this.crewCount = 1;
-    this.crew = [{ ox: 0, oz: 0, jitterT: 0, fireCd: 0 }];
+    this.crewCount = 3;
+    this.crew = [
+      { ox: 0, oz: 0, jitterT: 0, fireCd: 0 },
+      { ox: -0.15, oz: 0.18, jitterT: Math.random() * 6, fireCd: 0.1 },
+      { ox: 0.15, oz: 0.18, jitterT: Math.random() * 6, fireCd: 0.2 },
+    ];
+    this.battleGraceT = 0;        // brief grace after a battle so waves can't compound
     this.bullets = [];
     this.gates = [];
     this.enemyGroups = [];
@@ -370,7 +406,7 @@ export class CrowdRunner {
       this.enemyCd -= dt;
       if (this.enemyCd <= 0) {
         this._spawnEnemyGroup();
-        this.enemyCd = rand(2.5, 4.5) - Math.min(2.0, this.distance / 350);
+        this.enemyCd = Math.max(2.0, rand(2.5, 4.5) - Math.min(2.0, this.distance / 350));
       }
       this.coinCd -= dt;
       if (this.coinCd <= 0) {
@@ -420,11 +456,19 @@ export class CrowdRunner {
     }
     this.gates = this.gates.filter(g => g.z > -3 && !g.dead);
 
-    // Enemy collision
+    // Enemy collision (with brief grace between waves)
+    if (this.battleGraceT > 0) this.battleGraceT -= dt;
     for (const eg of this.enemyGroups) {
       if (eg.z <= PLAYER_Z + 1.0 && !eg.resolved) {
-        this._battle(eg);
-        eg.resolved = true;
+        if (this.battleGraceT > 0) {
+          // skip this wave — fly off behind player without combat
+          eg.resolved = true;
+          eg.dead = true;
+        } else {
+          this._battle(eg);
+          eg.resolved = true;
+          this.battleGraceT = 0.7;
+        }
       }
     }
     this.enemyGroups = this.enemyGroups.filter(eg => eg.z > -3 && !eg.dead);
@@ -617,8 +661,8 @@ export class CrowdRunner {
       // Mark a center gap so player can thread through
       this.gates.push({
         z: this.spawnZ, left, right, applied: false,
-        gap: true,                 // narrow safe lane in the middle
-        gapW: 0.26,                // half-width of safe zone in world units (wider, more forgiving)
+        gap: true,
+        gapW: 0.32,                // wider, more forgiving safe lane
       });
       return;
     } else if (r > 0.45) {
@@ -629,18 +673,18 @@ export class CrowdRunner {
   }
 
   _spawnEnemyGroup() {
-    // tougher curve — more skeletons earlier
-    const n = 5 + Math.floor(this.distance / 45) + (Math.random() * 5 | 0);
+    // tougher curve — but capped so it stays fair
+    const n = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
     const scattered = [];
     for (let i = 0; i < n; i++) {
       scattered.push({ ox: rand(-0.75, 0.75), oz: rand(-0.5, 0.7) });
     }
     this.enemyGroups.push({
       z: this.spawnZ + 5,
-      count: n,
+      count: Math.min(40, n),
       scattered,
       resolved: false,
-      chargeSpeed: rand(8, 12) + this.distance / 180,
+      chargeSpeed: Math.min(11, rand(5, 8) + this.distance / 280),
     });
   }
 
@@ -1491,6 +1535,22 @@ export class CrowdRunner {
     const bob = Math.sin(this.tFrame * 0.35 + idx * 0.4) * 2;
     const x = proj.x;
     const y = proj.y;
+
+    // Captain uses the uploaded character sprite when loaded
+    if (captain && this.captainImgReady && this.captainSprite) {
+      const sprite = this.captainSprite;
+      const targetH = 150 * s;
+      const aspect = sprite.width / sprite.height || 1;
+      const targetW = targetH * aspect;
+      // shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 2, targetW * 0.32, 6 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(sprite, x - targetW / 2, y - targetH - bob, targetW, targetH);
+      return;
+    }
+
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath();
     ctx.ellipse(x, y - 2, 20 * s, 5 * s, 0, 0, Math.PI*2);

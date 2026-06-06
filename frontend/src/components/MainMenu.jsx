@@ -13,17 +13,18 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
       <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-10 max-w-6xl w-full items-start">
         <div className="space-y-7 fade-up">
           <div className="flex items-center gap-5">
-            {/* Splash character (Captnhack himself) */}
+            {/* Player character — Captnhack himself */}
             <img
-              src="/images/splash.png"
+              src="/images/character.png"
               alt="Captnhack"
               data-testid="splash-image"
               className="sway"
               style={{
-                width: 180,
-                height: 180,
+                width: 220,
+                height: 220,
                 objectFit: 'contain',
-                filter: 'drop-shadow(0 12px 28px rgba(0,0,0,0.55)) drop-shadow(0 0 22px rgba(255,90,180,0.35))',
+                mixBlendMode: 'lighten',
+                filter: 'drop-shadow(0 18px 36px rgba(0,0,0,0.6)) drop-shadow(0 0 28px rgba(255,90,180,0.45))',
               }}
             />
             <div>

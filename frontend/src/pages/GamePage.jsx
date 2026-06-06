@@ -7,6 +7,7 @@ import HUD from '@/components/HUD';
 import GameOver from '@/components/GameOver';
 import PauseOverlay from '@/components/PauseOverlay';
 import Tavern from '@/components/Tavern';
+import SplashLoader from '@/components/SplashLoader';
 import { useGameMusic } from '@/hooks/useGameMusic';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
@@ -28,6 +29,7 @@ export default function GamePage() {
   const [scores, setScores] = useState([]);
   const [scoresLoading, setScoresLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [splash, setSplash] = useState(true);
 
   useGameMusic({
     running: state.running,
@@ -137,6 +139,8 @@ export default function GamePage() {
           submitting={submitting}
         />
       )}
+
+      {splash && <SplashLoader onDone={() => setSplash(false)} />}
     </div>
   );
 }
