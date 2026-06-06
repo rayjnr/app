@@ -1717,7 +1717,7 @@ export class CrowdRunner {
   }
 
   _drawSkeleton(ctx, proj) {
-    const s = proj.scale;
+    const s = proj.scale * 0.5;     // half-size skeletons
     const x = proj.x, y = proj.y;
     const bodyH = 64 * s, bodyW = 28 * s, headR = 10 * s;
     const top = y - bodyH;

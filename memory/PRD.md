@@ -86,13 +86,16 @@ A polished pirate-themed crowd runner ("Captnhack Attack"): lead a single captai
 - Palette: deep navy `#0b1623`, sunset orange `#d57a3a`, brass `#f6c860`, parchment `#efd9a3`, blood `#a8302b`, gate blue `#5ec8ff`, gate red `#ff5e6c`
 
 ## Backlog
-- **P1**: Boss skeleton kraken every 500m
-- **P1**: Power-ups (shield gate, magnet, double crew)
-- **P1**: SFX (gate whoosh, coin chime, battle clash)
-- **P2**: Multiplier gates (×2)
-- **P2**: Bridge biomes (storm, night, dawn)
 - **P2**: Unlockable captains with passive perks
-- **P2**: Daily seeded run
+- **P2**: Daily seeded run + global leaderboard tab
+
+## Recent Changes (Feb 2026)
+- Wave density **halved** across all tiers per user request:
+  - Tier 0 (pre-Mk I): swarmMul 3 → 2
+  - Tier 1 (pre-Mk II): swarmMul 8 → 6
+  - Tier 2 (pre-Mk III): swarmMul 25 → 18
+  - Tier 3+: swarmMul 50 → 35, scaling +15/tier
+- Verified via QA playtest (2026-02): each tier shows healthy ramp — 2→11 enemies pre-Mk I, ~60 pre-Mk II, ~486 pre-Mk III, ~1,700 post-Mk III. Waves feel light then thicken into the bone tide as designed.
 
 ## Test Credentials
 No auth. Leaderboard accepts any captain name (1–16 chars).
