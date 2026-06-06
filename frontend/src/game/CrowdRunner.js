@@ -1269,7 +1269,11 @@ export class CrowdRunner {
     water.addColorStop(1, b.water[1]);
     ctx.fillStyle = water;
     ctx.fillRect(0, horizon, W, H - horizon);
-    ctx.strokeStyle = b.id === 'night' ? 'rgba(142,180,255,0.25)' : (b.id === 'storm' ? 'rgba(207,214,220,0.2)' : 'rgba(246,200,96,0.25)');
+    let wakeColor;
+    if (b.id === 'night') wakeColor = 'rgba(142,180,255,0.25)';
+    else if (b.id === 'storm') wakeColor = 'rgba(207,214,220,0.2)';
+    else wakeColor = 'rgba(246,200,96,0.25)';
+    ctx.strokeStyle = wakeColor;
     ctx.lineWidth = 1;
     for (let i = 0; i < 14; i++) {
       const y = horizon + 8 + i * 14;
@@ -1549,10 +1553,11 @@ export class CrowdRunner {
     ctx.fillText(label, tx, ty);
     // tiny label below for power-ups
     if (side.kind === 'shield' || side.kind === 'magnet' || side.kind === 'mult' || side.kind === 'half') {
-      const sub = side.kind === 'shield' ? 'SHIELD'
-        : side.kind === 'magnet' ? 'MAGNET'
-        : side.kind === 'half' ? 'HALF'
-        : 'MULTIPLY';
+      let sub;
+      if (side.kind === 'shield') sub = 'SHIELD';
+      else if (side.kind === 'magnet') sub = 'MAGNET';
+      else if (side.kind === 'half') sub = 'HALF';
+      else sub = 'MULTIPLY';
       ctx.font = `700 ${Math.max(8, 14 * leftProj.scale)}px "DM Sans", sans-serif`;
       ctx.fillStyle = '#0c1a2a';
       ctx.fillText(sub, tx, ty + fontSize * 0.5);
@@ -1628,7 +1633,11 @@ export class CrowdRunner {
     const legSwing = Math.sin(this.tFrame * 0.5 + idx * 0.6) * 3 * s;
     ctx.fillRect(x - bodyW/2 + 2, y - bodyH * 0.35, legW, bodyH * 0.32 + Math.max(0, legSwing));
     ctx.fillRect(x + bodyW/2 - legW - 2, y - bodyH * 0.35, legW, bodyH * 0.32 + Math.max(0, -legSwing));
-    const coatColor = captain ? '#7a221d' : (idx % 3 === 0 ? '#a8302b' : (idx % 3 === 1 ? '#5a3a10' : '#2a4a3a'));
+    let coatColor;
+    if (captain) coatColor = '#7a221d';
+    else if (idx % 3 === 0) coatColor = '#a8302b';
+    else if (idx % 3 === 1) coatColor = '#5a3a10';
+    else coatColor = '#2a4a3a';
     ctx.fillStyle = coatColor;
     ctx.fillRect(x - bodyW/2, top + headR * 1.6, bodyW, bodyH - headR * 1.6 - bodyH * 0.32);
     if (captain) {
