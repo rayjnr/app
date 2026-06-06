@@ -414,12 +414,9 @@ export class CrowdRunner {
     }
     this.enemyGroups = this.enemyGroups.filter(eg => eg.z > -3 && !eg.dead);
 
-    // Boss collision (if not yet dead, hitting player = instant wipe)
-    if (this.boss && !this.boss.dying && this.boss.z <= PLAYER_Z + 2) {
-      if (!this.shieldT > 0 && !this.shieldT) {
-        // shouldn't happen normally — boss should die first
-        this._setCrewCount(0);
-      }
+    // Boss touch wipe — only if boss has somehow passed the player (extreme edge case)
+    if (this.boss && this.boss.locked && !this.boss.dying && this.boss.z <= PLAYER_Z) {
+      if (this.shieldT <= 0) this._setCrewCount(0);
     }
 
     // Pickups (with magnet)
@@ -605,7 +602,7 @@ export class CrowdRunner {
       this.gates.push({
         z: this.spawnZ, left, right, applied: false,
         gap: true,                 // narrow safe lane in the middle
-        gapW: 0.18,                // half-width of safe zone in world units
+        gapW: 0.26,                // half-width of safe zone in world units (wider, more forgiving)
       });
       return;
     } else if (r > 0.45) {
@@ -832,15 +829,17 @@ export class CrowdRunner {
   _applyGate(side, gate) {
     if (side.kind === 'add' || side.kind === 'sub') {
       const before = this.crewCount;
-      const after = Math.max(0, before + side.val);
+      // SAFETY: 'add' gates can never reduce crew, even with weird values.
+      const delta = side.kind === 'add' ? Math.max(0, side.val) : Math.min(0, side.val);
+      const after = Math.max(0, before + delta);
       this._setCrewCount(after);
       const proj = this._project(this.player.x, 0.5);
-      const color = side.val > 0 ? '#5ec8ff' : '#ff5e6c';
-      this._floatTextAt(proj.x, proj.y - 80, `${side.val > 0 ? '+' : ''}${side.val}`, color, 1.4);
+      const color = delta > 0 ? '#5ec8ff' : '#ff5e6c';
+      this._floatTextAt(proj.x, proj.y - 80, `${delta > 0 ? '+' : ''}${delta}`, color, 1.4);
       this._addBurst(proj.x, proj.y - 30, color, 22);
       this._screenShake(0.18);
-      if (side.val > 0) { this._addBurst(proj.x, proj.y - 60, '#f6c860', 18); this.sfx.gatePos(); }
-      else {
+      if (delta > 0) { this._addBurst(proj.x, proj.y - 60, '#f6c860', 18); this.sfx.gatePos(); }
+      else if (delta < 0) {
         if (this.shieldT > 0) {
           // shielded — refund the loss
           this._setCrewCount(before);
@@ -864,6 +863,7 @@ export class CrowdRunner {
       } else if (side.kind === 'mult') {
         const before = this.crewCount;
         const mul = side.val || 2;
+        // Multipliers never reduce crew below 1
         this._setCrewCount(Math.max(1, Math.floor(before * mul)));
         this._floatTextAt(proj.x, proj.y - 80, `×${mul} CREW`, '#bdf67a', 1.6);
         this._addBurst(proj.x, proj.y - 30, '#bdf67a', 40);
@@ -872,11 +872,11 @@ export class CrowdRunner {
         if (this.shieldT > 0) {
           this._floatTextAt(proj.x, proj.y - 80, 'BLOCKED', '#7be0ff', 1.4);
         } else {
-          this._setCrewCount(Math.max(0, Math.floor(before * 0.5)));
+          // Halving leaves at least 1 — can't kill the captain outright
+          this._setCrewCount(Math.max(1, Math.floor(before * 0.5)));
           this._floatTextAt(proj.x, proj.y - 80, '×½ CREW', '#ff5e6c', 1.6);
           this._addBurst(proj.x, proj.y - 30, '#ff5e6c', 36);
           this.sfx.gateNeg();
-          if (this.crewCount === 0) this._die();
         }
       }
       this.sfx.powerup();
