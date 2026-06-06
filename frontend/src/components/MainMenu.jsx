@@ -52,18 +52,8 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
             Skull Kraken rises. At <span className="gold-text font-bold">1 500 m</span> the Sea-Witch arrives — and her bones come for you.
           </p>
 
-          <div className="flex flex-wrap gap-3 items-center">
-            <Button
-              size="lg"
-              data-testid="start-game-btn"
-              onClick={onStart}
-              className="brass-btn h-14 px-10 text-2xl rounded-md"
-            >
-              ⚓ Set Sail
-            </Button>
-            <div className="flex items-center gap-2 text-[#a89671] text-sm pl-3">
-              <Hand size={18} /> Drag, swipe, or A / D
-            </div>
+          <div className="flex flex-wrap gap-3 items-center text-[#a89671] text-sm">
+            <Hand size={18} /> Drag, swipe, or A / D to steer
           </div>
 
           <Card className="parchment p-6 fade-up fade-up-2 max-w-xl">
@@ -155,6 +145,19 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
             })()}
           </Card>
         </div>
+      </div>
+
+      {/* Floating Play CTA — dead-centre over the entire menu so it's the unmistakable focal point */}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
+        <Button
+          size="lg"
+          data-testid="start-game-btn"
+          onClick={onStart}
+          className="brass-btn pointer-events-auto h-20 px-16 text-3xl rounded-md sway"
+          style={{ boxShadow: '0 0 48px rgba(246,200,96,0.55), 0 18px 40px rgba(0,0,0,0.5)' }}
+        >
+          ⚓ Play Game
+        </Button>
       </div>
     </div>
   );
