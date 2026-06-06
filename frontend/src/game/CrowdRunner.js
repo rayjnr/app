@@ -1976,6 +1976,3 @@ export class CrowdRunner {
     ctx.beginPath(); ctx.arc(proj.x - r * 0.2, cy - r * 0.2, r * 0.25, 0, Math.PI*2); ctx.fill();
   }
 }
-Math.PI*2); ctx.fill();
-  }
-}
