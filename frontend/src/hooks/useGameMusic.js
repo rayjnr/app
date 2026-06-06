@@ -7,7 +7,8 @@ const THEME_SRC = '/audio/theme.mp3';
 export function useGameMusic({ running, paused, dead, muted }) {
   const audioRef = useRef(null);
 
-  // Lazy-create the Audio element once.
+  // Lazy-create the Audio element once. Mount-only — `audioRef` is a ref and
+  // `THEME_SRC` / `Audio` are module-level constants/globals.
   useEffect(() => {
     if (audioRef.current) return undefined;
     const a = new Audio(THEME_SRC);
@@ -19,9 +20,9 @@ export function useGameMusic({ running, paused, dead, muted }) {
       a.pause();
       audioRef.current = null;
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Drive play/pause + volume based on state
+  // Drive play/pause based on game state. `audioRef` is a ref (intentionally not a dep).
   useEffect(() => {
     const a = audioRef.current;
     if (!a) return undefined;
@@ -35,6 +36,8 @@ export function useGameMusic({ running, paused, dead, muted }) {
     return undefined;
   }, [running, paused, dead]);
 
+  // Fade volume on mute/unmute. `audioRef` is a ref; `cancelAnimationFrame` /
+  // `requestAnimationFrame` / `performance` are browser globals.
   useEffect(() => {
     const a = audioRef.current;
     if (!a) return undefined;
