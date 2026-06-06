@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 // Splash loading screen — full-bleed Captnhack surfing the wave with the game title.
 // Auto-fades out once the splash image + theme audio have either loaded or 2.5s have passed.
@@ -47,10 +47,10 @@ export default function SplashLoader({ onDone }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const finish = () => {
+  const finish = useCallback(() => {
     setDone(true);
     setTimeout(() => onDone?.(), 480);
-  };
+  }, [onDone]);
 
   useEffect(() => {
     if (progress >= 1 && !done) {
@@ -58,9 +58,7 @@ export default function SplashLoader({ onDone }) {
       return () => clearTimeout(t);
     }
     return undefined;
-    // `finish` is a stable closure; including it would loop on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress, done]);
+  }, [progress, done, finish]);
 
   return (
     <div
