@@ -1,5 +1,4 @@
 import { Skull, Anchor, Hand, Coins, Users, Plus, Minus, Shield, Sparkles, Crosshair, CloudRain } from 'lucide-react';
-import Logo from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 

@@ -1,7 +1,7 @@
 // Pirate Crew Runner logo — skull + crossed muskets in brass / parchment.
 // Pure SVG, scales to any size via the `size` prop.
 
-export default function Logo({ size = 56, className = '', glow = true, ...rest }) {
+export default function Logo({ size = 56, className = '', glow = true }) {
   const id = 'logo-' + Math.random().toString(36).slice(2, 8);
   return (
     <svg
@@ -11,7 +11,6 @@ export default function Logo({ size = 56, className = '', glow = true, ...rest }
       className={className}
       style={glow ? { filter: 'drop-shadow(0 4px 18px rgba(246,200,96,0.35))' } : {}}
       aria-label="Pirate Crew Runner"
-      {...rest}
     >
       <defs>
         <radialGradient id={`${id}-medal`} cx="0.45" cy="0.35" r="0.75">
