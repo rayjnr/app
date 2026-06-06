@@ -28,9 +28,24 @@ export default function HUD({ state, onPause, onMute, onFireDown, onFireUp }) {
         <div className="text-[#a89671] font-display text-[10px] tracking-[0.35em] uppercase mt-1">
           Doubloons of Glory
         </div>
-        {/* Power-up timers */}
-        {(state.shieldT > 0 || state.magnetT > 0) && (
-          <div className="flex gap-2 mt-3" data-testid="powerup-timers">
+        {/* Power-up timers + streak */}
+        {(state.shieldT > 0 || state.magnetT > 0 || state.streakMul > 1) && (
+          <div className="flex gap-2 mt-3 flex-wrap" data-testid="powerup-timers">
+            {state.streakMul > 1 && (
+              <div
+                className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-display font-bold"
+                style={{
+                  color: '#ff7a2a',
+                  background: 'rgba(255,122,42,0.14)',
+                  border: '1px solid rgba(255,122,42,0.55)',
+                  boxShadow: '0 0 12px rgba(255,122,42,0.4) inset',
+                }}
+                data-testid="streak-chip"
+              >
+                <Flame size={12} />
+                <span>×{state.streakMul} · {state.streak}</span>
+              </div>
+            )}
             {state.shieldT > 0 && (
               <PowerChip color="#7be0ff" icon={<Shield size={12} />} value={state.shieldT} testid="shield-timer" />
             )}

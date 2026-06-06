@@ -270,6 +270,10 @@ export class CrowdRunner {
     this.gateCd = 3;
     this.enemyCd = 2.2;     // first wave arrives sooner
     this.coinCd = 1.5;
+    // Kill-streak coin multiplier
+    this.streak = 0;
+    this.streakT = 0;
+    this.streakMul = 1;
     this.dead = false;
     this.tFrame = 0;
     this.biome = BIOMES[0];
@@ -368,6 +372,15 @@ export class CrowdRunner {
     // Power-up timers
     if (this.shieldT > 0) this.shieldT -= dt;
     if (this.magnetT > 0) this.magnetT -= dt;
+
+    // Kill-streak decay
+    if (this.streakT > 0) {
+      this.streakT -= dt;
+      if (this.streakT <= 0) {
+        this.streak = 0;
+        this.streakMul = 1;
+      }
+    }
 
     // Keyboard fallback
     let kbDir = 0;
@@ -609,6 +622,7 @@ export class CrowdRunner {
               eg.scattered.splice(i, 1);
               eg.count -= 1;
               this.kills += 1;
+              this._registerKill();
               hit = true;
               b.dead = true;
               const proj = this._project(sc.ox, eg.z + sc.oz);
@@ -1092,10 +1106,30 @@ export class CrowdRunner {
     if (newCrew <= 0) this._die();
   }
 
+  _registerKill() {
+    this.streak += 1;
+    this.streakT = 1.2;
+    // tiers: 5 → ×2, 15 → ×3, 35 → ×5
+    const before = this.streakMul;
+    if (this.streak >= 35) this.streakMul = 5;
+    else if (this.streak >= 15) this.streakMul = 3;
+    else if (this.streak >= 5) this.streakMul = 2;
+    else this.streakMul = 1;
+    if (this.streakMul > before) {
+      const proj = this._project(this.player.x, 0.5);
+      this._floatTextAt(proj.x, proj.y - 140, `×${this.streakMul} COINS`, '#ff7a2a', 1.4);
+      this.sfx.powerup();
+    }
+  }
+
   _collectCoin(p) {
-    this.coins += this.upgrades.coinMul;
+    const gained = (this.upgrades?.coinMul || 1) * this.streakMul;
+    this.coins += gained;
     const proj = this._project(p.x, p.z);
     this._addBurst(proj.x, proj.y, '#f6c860', 8);
+    if (this.streakMul > 1) {
+      this._floatTextAt(proj.x, proj.y - 18, `+${gained}`, '#f6c860', 0.8);
+    }
     this.sfx.coin();
   }
 
@@ -1152,6 +1186,9 @@ export class CrowdRunner {
       speed: Math.round(this.speed * 10) / 10,
       shieldT: Math.max(0, +this.shieldT.toFixed(1)),
       magnetT: Math.max(0, +this.magnetT.toFixed(1)),
+      streak: this.streak,
+      streakMul: this.streakMul,
+      streakT: +Math.max(0, this.streakT).toFixed(1),
       boss: this.boss ? { hp: this.boss.hp, max: this.boss.maxHp, tier: this.boss.tier } : null,
       bossesDefeated: this.bossesDefeated,
       biome: this.biome.id,
