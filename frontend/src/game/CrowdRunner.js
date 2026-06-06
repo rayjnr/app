@@ -551,7 +551,7 @@ export class CrowdRunner {
 
   // ---- Crew ----
   _setCrewCount(n) {
-    n = Math.max(0, Math.floor(n));
+    n = Math.max(0, Math.min(50, Math.floor(n)));    // hard cap at 50 crew
     while (this.crew.length < n) {
       const r = Math.sqrt(Math.random()) * 0.45;
       const a = Math.random() * Math.PI * 2;
