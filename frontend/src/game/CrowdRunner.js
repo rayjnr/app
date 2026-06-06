@@ -687,17 +687,24 @@ export class CrowdRunner {
   }
 
   _spawnEnemyGroup() {
-    // 50× swarm size — bone tide. Only skeletons in your lateral lane actually
-    // hit the crew (see _battle), so spectacle stays survivable.
+    // Swarm size ramps with how many bosses you've beaten so the first two
+    // fights are survivable. After Mk II the bone tide starts in earnest.
+    const tier = this.bossesDefeated;
+    let swarmMul;
+    if (tier === 0) swarmMul = 3;           // pre-Mk I  → ~9-30 skeletons
+    else if (tier === 1) swarmMul = 8;      // pre-Mk II → ~24-80
+    else if (tier === 2) swarmMul = 25;     // pre-Mk III → ~75-250
+    else swarmMul = 50 + (tier - 2) * 25;   // post-Mk III → 50× and climbing
+
     const base = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
-    const n = base * 50;
+    const n = base * swarmMul;
     const scattered = [];
     for (let i = 0; i < n; i++) {
       scattered.push({ ox: rand(-0.95, 0.95), oz: rand(-0.6, 1.0) });
     }
     this.enemyGroups.push({
       z: this.spawnZ + 5,
-      count: Math.min(2000, n),
+      count: Math.min(4000, n),
       scattered,
       resolved: false,
       chargeSpeed: Math.min(11, rand(5, 8) + this.distance / 280),
