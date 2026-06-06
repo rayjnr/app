@@ -268,7 +268,7 @@ export class CrowdRunner {
     this.score = 0;
     this.speed = BASE_SPEED;
     this.gateCd = 3;
-    this.enemyCd = 3.5;     // spawn enemies more often
+    this.enemyCd = 2.2;     // first wave arrives sooner
     this.coinCd = 1.5;
     this.dead = false;
     this.tFrame = 0;
@@ -406,7 +406,7 @@ export class CrowdRunner {
       this.enemyCd -= dt;
       if (this.enemyCd <= 0) {
         this._spawnEnemyGroup();
-        this.enemyCd = Math.max(2.0, rand(2.5, 4.5) - Math.min(2.0, this.distance / 350));
+        this.enemyCd = Math.max(1.4, rand(1.8, 3.2) - Math.min(1.6, this.distance / 350));
       }
       this.coinCd -= dt;
       if (this.coinCd <= 0) {
@@ -747,8 +747,6 @@ export class CrowdRunner {
     }
     setTimeout(() => {
       if (this.boss && this.boss.dying) this.boss = null;
-      // Open the Tavern shop after boss death
-      this._openTavern();
     }, 800);
   }
 

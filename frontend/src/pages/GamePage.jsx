@@ -6,7 +6,7 @@ import MainMenu from '@/components/MainMenu';
 import HUD from '@/components/HUD';
 import GameOver from '@/components/GameOver';
 import PauseOverlay from '@/components/PauseOverlay';
-import Tavern from '@/components/Tavern';
+import Tavern from '@/components/Tavern';     // kept for future re-enable
 import SplashLoader from '@/components/SplashLoader';
 import { useGameMusic } from '@/hooks/useGameMusic';
 
@@ -109,14 +109,15 @@ export default function GamePage() {
         />
       )}
 
-      {screen === 'play' && state.paused && !state.tavern?.open && (
+      {screen === 'play' && state.paused && (
         <PauseOverlay
           onResume={() => gameRef.current?.togglePause()}
           onQuit={handleMenu}
         />
       )}
 
-      {screen === 'play' && state.tavern?.open && (
+      {/* Tavern disabled per design — engine still has the catalog if we re-enable later. */}
+      {false && state.tavern?.open && (
         <Tavern
           state={state}
           onBuy={(id) => gameRef.current?.buyUpgrade(id)}
