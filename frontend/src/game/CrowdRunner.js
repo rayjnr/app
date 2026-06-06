@@ -180,6 +180,7 @@ export class CrowdRunner {
   }
   togglePause() {
     if (!this.running || this.dead) return;
+    if (this.tavern && this.tavern.open) return;   // can't toggle while shopping
     this.paused = !this.paused;
     if (!this.paused) {
       this.lastTime = performance.now();
@@ -213,6 +214,16 @@ export class CrowdRunner {
     this.shieldT = 0;
     this.magnetT = 0;
     this.firing = false;
+    // Tavern (mid-run shop) state
+    this.tavern = { open: false, offers: [] };
+    // Permanent (per-run) upgrades from the Tavern
+    this.upgrades = {
+      coinMul: 1,
+      cannonDmgMul: 1,
+      fireRateMul: 1,
+      shieldBonusS: 0,
+      magnetBonusS: 0,
+    };
 
     this.spawnZ = SPAWN_Z;
     this.distance = 0;
@@ -227,6 +238,10 @@ export class CrowdRunner {
     this.tFrame = 0;
     this.biome = BIOMES[0];
     this._lastThunderT = 0;
+    this._peakCrew = 1;
+    // Reset tavern + per-run upgrades on a fresh run
+    this.tavern = { open: false, offers: [] };
+    this.upgrades = { coinMul: 1, cannonDmgMul: 1, fireRateMul: 1, shieldBonusS: 0, magnetBonusS: 0 };
     if (!initial) this._emit();
   }
 
@@ -493,6 +508,7 @@ export class CrowdRunner {
     }
     while (this.crew.length > n) this.crew.pop();
     this.crewCount = n;
+    this._peakCrew = Math.max(this._peakCrew || 0, n);
     if (n <= 0 && !this.dead) this._die();
   }
 
@@ -504,7 +520,7 @@ export class CrowdRunner {
     for (const c of this.crew) {
       c.fireCd -= dt;
       if (c.fireCd <= 0 && shotsThisTick < 4) {
-        c.fireCd = rand(0.32, 0.55);
+        c.fireCd = rand(0.32, 0.55) * this.upgrades.fireRateMul;
         const cx = playerX + c.ox;
         const cz = c.oz;
         this.bullets.push({ x: cx, z: cz, vz: 32, life: 2.5 });
@@ -685,7 +701,116 @@ export class CrowdRunner {
         kind: 'coin', taken: false,
       });
     }
-    setTimeout(() => { if (this.boss && this.boss.dying) this.boss = null; }, 800);
+    setTimeout(() => {
+      if (this.boss && this.boss.dying) this.boss = null;
+      // Open the Tavern shop after boss death
+      this._openTavern();
+    }, 800);
+  }
+
+  // ---- Tavern (mid-run shop) ----
+  _openTavern() {
+    if (this.dead || !this.running) return;
+    // pick 3 unique random offers from the pool
+    const pool = this._tavernCatalog().filter(o => o.available(this));
+    const offers = [];
+    while (offers.length < 3 && pool.length > 0) {
+      const idx = Math.floor(Math.random() * pool.length);
+      offers.push(pool.splice(idx, 1)[0]);
+    }
+    this.tavern = { open: true, offers };
+    this.paused = true;
+    this._emit();
+  }
+
+  closeTavern() {
+    this.tavern = { open: false, offers: [] };
+    if (this.running && !this.dead) {
+      this.paused = false;
+      this.lastTime = performance.now();
+      this._loop(this.lastTime);
+    }
+    this._emit();
+  }
+
+  buyUpgrade(id) {
+    const offer = (this.tavern.offers || []).find(o => o.id === id);
+    if (!offer) return false;
+    if (this.coins < offer.cost) return false;
+    this.coins -= offer.cost;
+    offer.apply(this);
+    this.sfx.powerup();
+    this._emit();
+    return true;
+  }
+
+  _tavernCatalog() {
+    return [
+      {
+        id: 'reinforcement',
+        name: 'Press Gang',
+        desc: 'Hire +10 crewmates on the spot.',
+        cost: 8,
+        available: () => true,
+        apply: (g) => g._setCrewCount(g.crewCount + 10),
+      },
+      {
+        id: 'reinforcement_big',
+        name: 'Royal Levy',
+        desc: 'Recruit +25 hardened sailors.',
+        cost: 22,
+        available: () => true,
+        apply: (g) => g._setCrewCount(g.crewCount + 25),
+      },
+      {
+        id: 'iron_hull',
+        name: 'Iron Hull',
+        desc: 'Boss cannonballs deal half damage for the run.',
+        cost: 18,
+        available: (g) => g.upgrades.cannonDmgMul > 0.5,
+        apply: (g) => { g.upgrades.cannonDmgMul *= 0.5; },
+      },
+      {
+        id: 'steady_hand',
+        name: 'Steady Hand',
+        desc: 'Crew muskets fire 30% faster (permanent).',
+        cost: 15,
+        available: (g) => g.upgrades.fireRateMul > 0.5,
+        apply: (g) => { g.upgrades.fireRateMul *= 0.7; },
+      },
+      {
+        id: 'lucky_charm',
+        name: "Davy's Luck",
+        desc: 'Coin pickups grant double doubloons.',
+        cost: 12,
+        available: (g) => g.upgrades.coinMul < 4,
+        apply: (g) => { g.upgrades.coinMul *= 2; },
+      },
+      {
+        id: 'longer_shield',
+        name: 'Salted Aegis',
+        desc: 'Shield gates last +3 seconds.',
+        cost: 14,
+        available: () => true,
+        apply: (g) => { g.upgrades.shieldBonusS += 3; },
+      },
+      {
+        id: 'longer_magnet',
+        name: 'Loadstone Locket',
+        desc: 'Magnet gates last +3 seconds.',
+        cost: 10,
+        available: () => true,
+        apply: (g) => { g.upgrades.magnetBonusS += 3; },
+      },
+      {
+        id: 'patch_kit',
+        name: 'Surgeon\u2019s Kit',
+        desc: 'Heal back to your previous peak crew count.',
+        cost: 16,
+        available: (g) => g._peakCrew > g.crewCount + 4,
+        apply: (g) => g._setCrewCount(Math.max(g.crewCount, g._peakCrew || g.crewCount)),
+      },
+    ];
   }
 
   _updateBoss(dt) {
@@ -782,14 +907,13 @@ export class CrowdRunner {
   _bossFireCannon() {
     const b = this.boss;
     if (!b) return;
-    // Cannonball aimed slightly ahead of where the player is now
     const aimX = clamp(this.player.x + this.player.targetX * 0.2, -ROAD_HALF, ROAD_HALF);
     this.cannonBalls.push({
       x: b.x, z: b.z - 1,
       vx: (aimX - b.x) * 0.6,
       vz: -18,
       life: 3.5,
-      dmg: 10,   // cannon hit costs the player 10 men
+      dmg: Math.max(1, Math.round(10 * this.upgrades.cannonDmgMul)),
     });
     this.sfx.bossHit();
     this._screenShake(0.18);
@@ -853,11 +977,11 @@ export class CrowdRunner {
       // power-up
       const proj = this._project(this.player.x, 0.5);
       if (side.kind === 'shield') {
-        this.shieldT = 6;
+        this.shieldT = 6 + this.upgrades.shieldBonusS;
         this._floatTextAt(proj.x, proj.y - 80, 'SHIELD', '#7be0ff', 1.5);
         this._addBurst(proj.x, proj.y - 30, '#7be0ff', 30);
       } else if (side.kind === 'magnet') {
-        this.magnetT = 6;
+        this.magnetT = 6 + this.upgrades.magnetBonusS;
         this._floatTextAt(proj.x, proj.y - 80, 'MAGNET', '#f6c860', 1.5);
         this._addBurst(proj.x, proj.y - 30, '#f6c860', 30);
       } else if (side.kind === 'mult') {
@@ -913,7 +1037,7 @@ export class CrowdRunner {
   }
 
   _collectCoin(p) {
-    this.coins += 1;
+    this.coins += this.upgrades.coinMul;
     const proj = this._project(p.x, p.z);
     this._addBurst(proj.x, proj.y, '#f6c860', 8);
     this.sfx.coin();
@@ -977,6 +1101,8 @@ export class CrowdRunner {
       biome: this.biome.id,
       muted: this.sfx.muted,
       firing: this.firing,
+      tavern: { ...this.tavern },
+      upgrades: { ...this.upgrades },
       dead: this.dead,
       paused: this.paused,
       running: this.running,

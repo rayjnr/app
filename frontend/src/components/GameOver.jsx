@@ -13,12 +13,35 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
   const [cardUrl, setCardUrl] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [savedScoreId, setSavedScoreId] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || submitted) return;
-    const ok = await onSubmit(name.trim());
-    if (ok) setSubmitted(true);
+    // Generate card up-front so it can be attached to the score for OG sharing
+    let cardData = cardUrl;
+    if (!cardData) {
+      try {
+        cardData = await buildShareCard({
+          name: name.trim(),
+          score: state.score,
+          distance: state.distance,
+          kills: state.kills,
+          coins: state.coins,
+          crew: state.crew,
+          bossesDefeated: state.bossesDefeated || 0,
+          biome: state.biome,
+        });
+        setCardUrl(cardData);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    const saved = await onSubmit(name.trim(), cardData);
+    if (saved) {
+      setSubmitted(true);
+      if (saved.id) setSavedScoreId(saved.id);
+    }
   };
 
   const generateCard = async () => {
@@ -51,16 +74,22 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
 
   const handleCopyLink = async () => {
     try {
+      const apiBase = process.env.REACT_APP_BACKEND_URL || window.location.origin;
+      const shareUrl = savedScoreId
+        ? `${apiBase}/api/r/${savedScoreId}`
+        : window.location.origin;
       const text = buildShareText({
         name: name.trim() || 'Captain',
         score: state.score,
         distance: state.distance,
         kills: state.kills,
         coins: state.coins,
-      });
+      }).replace(/Out-plunder me:.*$/, `Out-plunder me: ${shareUrl}`);
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      toast.success('Brag text copied — paste in any chat.');
+      toast.success(savedScoreId
+        ? 'Share link copied — your card will preview on Discord/Twitter.'
+        : 'Brag text copied — sign the ledger first for a live preview link.');
       setTimeout(() => setCopied(false), 1800);
     } catch (err) {
       toast.error('Clipboard refused. Copy manually.');
