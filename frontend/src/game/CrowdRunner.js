@@ -394,15 +394,13 @@ export class CrowdRunner {
     for (const g of this.gates) g.z -= dz;
     for (const eg of this.enemyGroups) {
       eg.z -= dz;
-      // Skeletons also charge forward on their own (run at the player)
+      // Skeletons charge forward only — no lateral drift toward the player.
+      // Whatever lane they spawned in, they stay in. If you steer away from a
+      // cluster, those skeletons fall past your camera without costing crew.
       if (eg.chargeSpeed && !eg.resolved) {
         eg.z -= eg.chargeSpeed * dt;
-        // Slight lateral drift toward player
         for (const sc of eg.scattered) {
-          const dir = Math.sign(this.player.x - sc.ox) || 0;
-          sc.ox += dir * dt * 0.18;
-          // foot animation jitter
-          sc.bobT = (sc.bobT || 0) + dt * 8;
+          sc.bobT = (sc.bobT || 0) + dt * 8;     // foot animation jitter only
         }
       }
     }
@@ -1095,11 +1093,10 @@ export class CrowdRunner {
       this.sfx.bossHit();
       return;
     }
-    // Only the skeletons actually charging in the player's lane hit you.
-    // Anything more than ~0.3 lateral units away is "off the dock" and dies
-    // harmlessly off-screen behind the camera. Without this, a 300-strong
-    // swarm would always one-shot the crew no matter how well you fired.
-    const lane = 0.35;
+    // Only the skeletons actually in the player's lateral lane hit. Off-lane
+    // stragglers fall past harmlessly (they don't even count as kills now —
+    // the player chose not to ram them).
+    const lane = 0.28;
     const inLaneCount = eg.scattered
       .slice(0, eg.count)
       .filter((s) => Math.abs(s.ox - this.player.x) < lane)
@@ -1107,15 +1104,16 @@ export class CrowdRunner {
     const crewN = this.crewCount;
     const lost = Math.min(crewN, inLaneCount);
     const newCrew = crewN - lost;
-    // count the off-lane stragglers as "scattered" kills for score flavor
-    this.kills += Math.min(eg.count, inLaneCount);
+    this.kills += inLaneCount;
     this._setCrewCount(newCrew);
     eg.count = 0; eg.dead = true;
-    const proj = this._project(this.player.x, 0.5);
-    this._floatTextAt(proj.x, proj.y - 100, `-${lost}`, '#ff5e6c', 1.2);
-    this._addBurst(proj.x, proj.y - 60, '#ff7a2a', 40);
-    this._screenShake(0.4);
-    this.sfx.gateNeg();
+    if (lost > 0) {
+      const proj = this._project(this.player.x, 0.5);
+      this._floatTextAt(proj.x, proj.y - 100, `-${lost}`, '#ff5e6c', 1.2);
+      this._addBurst(proj.x, proj.y - 60, '#ff7a2a', 40);
+      this._screenShake(0.4);
+      this.sfx.gateNeg();
+    }
     if (newCrew <= 0) this._die();
   }
 
