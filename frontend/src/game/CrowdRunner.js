@@ -673,15 +673,17 @@ export class CrowdRunner {
   }
 
   _spawnEnemyGroup() {
-    // tougher curve — but capped so it stays fair
-    const n = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
+    // 50× swarm size — bone tide. Only skeletons in your lateral lane actually
+    // hit the crew (see _battle), so spectacle stays survivable.
+    const base = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
+    const n = base * 50;
     const scattered = [];
     for (let i = 0; i < n; i++) {
-      scattered.push({ ox: rand(-0.75, 0.75), oz: rand(-0.5, 0.7) });
+      scattered.push({ ox: rand(-0.95, 0.95), oz: rand(-0.6, 1.0) });
     }
     this.enemyGroups.push({
       z: this.spawnZ + 5,
-      count: Math.min(40, n),
+      count: Math.min(2000, n),
       scattered,
       resolved: false,
       chargeSpeed: Math.min(11, rand(5, 8) + this.distance / 280),
@@ -1066,19 +1068,26 @@ export class CrowdRunner {
       this.sfx.bossHit();
       return;
     }
+    // Only the skeletons actually charging in the player's lane hit you.
+    // Anything more than ~0.3 lateral units away is "off the dock" and dies
+    // harmlessly off-screen behind the camera. Without this, a 300-strong
+    // swarm would always one-shot the crew no matter how well you fired.
+    const lane = 0.35;
+    const inLaneCount = eg.scattered
+      .slice(0, eg.count)
+      .filter((s) => Math.abs(s.ox - this.player.x) < lane)
+      .length;
     const crewN = this.crewCount;
-    const eN = eg.count;
-    const lost = Math.min(crewN, eN);
+    const lost = Math.min(crewN, inLaneCount);
     const newCrew = crewN - lost;
-    const newEnemies = eN - lost;
-    this.kills += Math.min(eN, crewN);
+    // count the off-lane stragglers as "scattered" kills for score flavor
+    this.kills += Math.min(eg.count, inLaneCount);
     this._setCrewCount(newCrew);
-    eg.count = newEnemies;
-    if (newEnemies === 0) eg.dead = true;
+    eg.count = 0; eg.dead = true;
     const proj = this._project(this.player.x, 0.5);
     this._floatTextAt(proj.x, proj.y - 100, `-${lost}`, '#ff5e6c', 1.2);
-    this._addBurst(proj.x, proj.y - 60, '#ff7a2a', 32);
-    this._screenShake(0.35);
+    this._addBurst(proj.x, proj.y - 60, '#ff7a2a', 40);
+    this._screenShake(0.4);
     this.sfx.gateNeg();
     if (newCrew <= 0) this._die();
   }
