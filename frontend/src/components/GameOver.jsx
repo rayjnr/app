@@ -33,8 +33,10 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
           biome: state.biome,
         });
         setCardUrl(cardData);
-      } catch (err) {
-        // share-card generation is best-effort; fall through with no card
+      } catch {
+        // Share-card rendering is best-effort. We deliberately swallow the error
+        // so a canvas failure can't block score submission. Card stays null.
+        cardData = null;
       }
     }
     const saved = await onSubmit(name.trim(), cardData);

@@ -88,8 +88,9 @@ async def get_card_png(score_id: str) -> Response:
     doc = await db.high_scores.find_one({"id": score_id}, {"_id": 0, "card_image_b64": 1})
     if not doc or not doc.get('card_image_b64'):
         raise HTTPException(404, "Card not found")
+    png_bytes: bytes = b''
     try:
-        png_bytes: bytes = base64.b64decode(doc['card_image_b64'])
+        png_bytes = base64.b64decode(doc['card_image_b64'])
     except Exception as exc:
         raise HTTPException(500, "Corrupt card data") from exc
     return Response(content=png_bytes, media_type='image/png', headers={'Cache-Control': 'public, max-age=86400'})

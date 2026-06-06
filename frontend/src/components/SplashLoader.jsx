@@ -42,6 +42,8 @@ export default function SplashLoader({ onDone }) {
     }, 4500);
 
     return () => { cancelled = true; clearTimeout(min); clearTimeout(max); };
+    // Effect is intentionally mount-only — `onDone` is stable in our usage,
+    // and the asset list is a fixed constant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -55,6 +57,8 @@ export default function SplashLoader({ onDone }) {
       const t = setTimeout(finish, 600);
       return () => clearTimeout(t);
     }
+    return undefined;
+    // `finish` is a stable closure; including it would loop on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress, done]);
 

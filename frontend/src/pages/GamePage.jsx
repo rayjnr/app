@@ -61,6 +61,8 @@ export default function GamePage() {
       setScoresLoading(false);
     }
   };
+  // Mount-only: we want to load scores exactly once on first render. `loadScores`
+  // is a stable closure inside this component, so omitting it from deps is intentional.
   useEffect(() => { loadScores(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleStart = () => { setScreen('play'); gameRef.current?.start(); };
