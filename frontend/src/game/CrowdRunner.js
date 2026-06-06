@@ -366,7 +366,7 @@ export class CrowdRunner {
     this.biome = BIOMES[biomeIdx];
 
     // Movement
-    this.speed = Math.min(MAX_SPEED, BASE_SPEED + this.distance / 80);
+    this.speed = Math.min(MAX_SPEED, BASE_SPEED + this.distance / 45);    // ~2× faster ramp
     this.distance += this.speed * dt;
 
     // Power-up timers
@@ -697,10 +697,10 @@ export class CrowdRunner {
     // fights are survivable. After Mk II the bone tide starts in earnest.
     const tier = this.bossesDefeated;
     let swarmMul;
-    if (tier === 0) swarmMul = 3;           // pre-Mk I  → ~9-30 skeletons
-    else if (tier === 1) swarmMul = 8;      // pre-Mk II → ~24-80
-    else if (tier === 2) swarmMul = 25;     // pre-Mk III → ~75-250
-    else swarmMul = 50 + (tier - 2) * 25;   // post-Mk III → 50× and climbing
+    if (tier === 0) swarmMul = 2;           // pre-Mk I  → easy intro
+    else if (tier === 1) swarmMul = 6;      // pre-Mk II → light tide
+    else if (tier === 2) swarmMul = 18;     // pre-Mk III → big but fair
+    else swarmMul = 35 + (tier - 2) * 15;   // post-Mk III → climbing
 
     const base = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
     const n = base * swarmMul;
@@ -989,7 +989,7 @@ export class CrowdRunner {
       vx: (aimX - b.x) * 0.6,
       vz: -18,
       life: 3.5,
-      dmg: Math.max(1, Math.round(10 * this.upgrades.cannonDmgMul)),
+      dmg: Math.max(1, Math.round(6 * this.upgrades.cannonDmgMul)),
     });
     this.sfx.bossHit();
     this._screenShake(0.18);
@@ -1974,5 +1974,8 @@ export class CrowdRunner {
     // glowing ember at center
     ctx.fillStyle = '#ff7a2a';
     ctx.beginPath(); ctx.arc(proj.x - r * 0.2, cy - r * 0.2, r * 0.25, 0, Math.PI*2); ctx.fill();
+  }
+}
+Math.PI*2); ctx.fill();
   }
 }
