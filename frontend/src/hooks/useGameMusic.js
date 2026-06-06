@@ -47,8 +47,12 @@ export function useGameMusic({ running, paused, dead, muted }) {
     const t0 = performance.now();
     let raf;
     const step = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
-      a.volume = start + (target - start) * p;
+      // Clamp BOTH ends of `p`. Mobile browsers occasionally fire the first
+      // RAF callback with t < t0, which would otherwise produce a negative
+      // volume and throw IndexSizeError on HTMLMediaElement.
+      const p = Math.max(0, Math.min(1, (t - t0) / dur));
+      const v = start + (target - start) * p;
+      a.volume = Math.max(0, Math.min(1, v));
       if (p < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
