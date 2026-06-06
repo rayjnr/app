@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Skull, RotateCcw, Home, Coins, Footprints, Crosshair } from 'lucide-react';
+import { Skull, RotateCcw, Home, Coins, Footprints, Crosshair, Share2, Download, Copy, Check } from 'lucide-react';
 import Logo from '@/components/Logo';
+import { buildShareCard, buildShareText, downloadDataUrl } from '@/utils/shareCard';
+import { toast } from 'sonner';
 
 export default function GameOver({ state, onRestart, onMenu, onSubmit, submitting }) {
   const [name, setName] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [cardUrl, setCardUrl] = useState(null);
+  const [generating, setGenerating] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -16,13 +21,59 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
     if (ok) setSubmitted(true);
   };
 
+  const generateCard = async () => {
+    setGenerating(true);
+    try {
+      const url = await buildShareCard({
+        name: name.trim() || 'Captain',
+        score: state.score,
+        distance: state.distance,
+        kills: state.kills,
+        coins: state.coins,
+        crew: state.crew,
+        bossesDefeated: state.bossesDefeated || 0,
+        biome: state.biome,
+      });
+      setCardUrl(url);
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not draw the share card.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleDownload = () => {
+    if (!cardUrl) return;
+    downloadDataUrl(cardUrl, `pirate-crew-runner-${(name || 'captain').toLowerCase().replace(/\s+/g, '-')}.png`);
+    toast.success('Card saved to your spoils.');
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      const text = buildShareText({
+        name: name.trim() || 'Captain',
+        score: state.score,
+        distance: state.distance,
+        kills: state.kills,
+        coins: state.coins,
+      });
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success('Brag text copied — paste in any chat.');
+      setTimeout(() => setCopied(false), 1800);
+    } catch (err) {
+      toast.error('Clipboard refused. Copy manually.');
+    }
+  };
+
   return (
     <div
       className="absolute inset-0 flex items-center justify-center p-6"
       style={{ background: 'radial-gradient(ellipse at center, rgba(60,10,8,0.55) 0%, rgba(0,0,0,0.85) 70%)' }}
       data-testid="game-over"
     >
-      <Card className="parchment p-8 max-w-md w-full fade-up">
+      <Card className="parchment p-8 max-w-lg w-full fade-up max-h-[95vh] overflow-y-auto">
         <div className="flex flex-col items-center text-center">
           <Logo size={64} glow={false} className="mb-1 opacity-70" />
           <Skull size={40} className="text-[#5a1a0a] mb-2 sway -mt-2" />
@@ -76,6 +127,51 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
               data-testid="menu-btn">
               <Home size={16} className="mr-2" /> To Port
             </Button>
+          </div>
+
+          {/* Share-your-run card */}
+          <div className="w-full mt-5 pt-5 border-t border-[#6b4423]/40" data-testid="share-section">
+            <div className="flex items-center justify-center gap-2 text-[#5a3a10] font-display text-xs tracking-[0.3em] uppercase mb-3">
+              <Share2 size={14} /> Brag at the Next Port
+            </div>
+            {!cardUrl ? (
+              <Button
+                onClick={generateCard}
+                disabled={generating}
+                className="brass-btn w-full h-11 text-sm rounded-md"
+                data-testid="generate-card-btn"
+              >
+                {generating ? 'Etching the canvas…' : '🎨 Generate Share Card'}
+              </Button>
+            ) : (
+              <div className="space-y-3">
+                <div
+                  className="rounded-md overflow-hidden border-2 border-[#6b4423]"
+                  style={{ boxShadow: '0 6px 18px rgba(0,0,0,0.35)' }}
+                  data-testid="share-card-preview"
+                >
+                  <img src={cardUrl} alt="Your run card" className="block w-full" />
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleDownload}
+                    className="brass-btn flex-1 h-10 text-sm rounded-md"
+                    data-testid="download-card-btn"
+                  >
+                    <Download size={14} className="mr-2" /> Download PNG
+                  </Button>
+                  <Button
+                    onClick={handleCopyLink}
+                    variant="outline"
+                    className="flex-1 h-10 text-sm rounded-md border-[#6b4423] text-[#2a1a08] hover:bg-[#e8c98a]"
+                    data-testid="copy-link-btn"
+                  >
+                    {copied ? <Check size={14} className="mr-2" /> : <Copy size={14} className="mr-2" />}
+                    {copied ? 'Copied' : 'Copy Brag + Link'}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </Card>

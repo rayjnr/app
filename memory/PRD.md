@@ -16,13 +16,21 @@ A polished pirate-themed "Crowd Runner" game: lead a single captain across an en
 
 ### Gameplay
 - Player starts as 1 captain, grows crew via gates
-- **Gate types**: Blue (+N), Red (-N), Green (×2 crew), Shield (6s invuln), Magnet (6s coin pull)
-- Skeleton bands — 1-for-1 attrition battle
-- **Crew auto-fires muskets** at any visible target (boss or enemy group), with bullet tracers
-- **Skull Kraken Boss every 500m** — locks the road, HP bar, must be shot down; +500 score per kill
+- **Gate types**: Blue (+N), Red (-N), Green ×2 / ×3 (multiply crew), Orange ×½ (halve crew), Shield (6s invuln), Magnet (6s coin pull)
+- Skeleton bands charge at the player; crew shoots back
+- **Crew muskets** — only fire while FIRE button or Space is held
+- **Skull Kraken Boss every 500m**:
+  - **Mk I** (500m): cannon-equipped — fires cannonballs you must dodge sideways
+  - **Mk II** (1000m+): adds a **sweeping tentacle attack** with red telegraph zone then sweep
+  - On defeat: drops a cannon worth **+10 crew** + 500 score + coin shower
 - Coin trails
 - Score = distance·2 + kills·10 + coins·5 + crew·15 + bosses·500
 - Game over when crew hits 0
+
+### Share-your-Run Card
+- Game over screen has a **"Generate Share Card"** button that draws a 1200×630 PNG into an offscreen canvas (`/utils/shareCard.js`)
+- Card includes: captain name (red), score (brass), distance/slain/coins/crew/bosses stat strip, biome chip, logo medallion, "CAN YOU OUT-PLUNDER THIS?" footer, sunset/bridge background, grain texture
+- **Download PNG** button saves the file locally; **Copy Brag + Link** copies a tweet-ready message with `window.location.origin`
 
 ### Biomes (rotate every 350m)
 - Sunset (default)

@@ -202,6 +202,7 @@ export class CrowdRunner {
     this.gates = [];
     this.enemyGroups = [];
     this.boss = null;
+    this.cannonBalls = [];      // boss cannon projectiles
     this.bossesDefeated = 0;
     this.nextBossAt = 500;
     this.pickups = [];
@@ -374,6 +375,11 @@ export class CrowdRunner {
       this.boss.targetZ = 12;
       this.sfx.thunder();
     }
+
+    // Update boss behavior (cannon + tentacle sweep)
+    if (this.boss && this.boss.locked && !this.boss.dying) this._updateBoss(dt);
+    // Update cannonballs
+    this._updateCannonBalls(dt);
 
     // Crew auto-fire
     this._updateCrewFire(dt);
@@ -563,15 +569,28 @@ export class CrowdRunner {
     let left = lPos ? positive(baseAdd) : negative(baseSub);
     let right = lPos ? negative(baseSub) : positive(baseAdd);
     const r = Math.random();
-    if (r > 0.9) {
+    if (r > 0.94) {
+      // pair of multipliers — one rewarding, one punishing (or rare double-good)
+      const variants = [
+        { kind: 'mult', val: 3, label: '×3' },
+        { kind: 'mult', val: 2, label: '×2' },
+        { kind: 'half', val: 0.5, label: '×½' },
+      ];
+      left = variants[Math.random() * variants.length | 0];
+      right = variants[Math.random() * variants.length | 0];
+      // Ensure they're not both ×3 (too generous)
+      if (left.val === 3 && right.val === 3) right = { kind: 'half', val: 0.5, label: '×½' };
+    } else if (r > 0.88) {
       // power-up gate
       const choices = ['shield', 'magnet', 'mult'];
       const pType = choices[Math.random() * choices.length | 0];
-      const pSide = { kind: pType, val: pType === 'mult' ? 2 : 5 };
+      const pSide = pType === 'mult'
+        ? (Math.random() < 0.3 ? { kind: 'mult', val: 3, label: '×3' } : { kind: 'mult', val: 2, label: '×2' })
+        : { kind: pType, val: 5 };
       if (Math.random() < 0.5) left = pSide; else right = pSide;
-    } else if (r > 0.84) {
+    } else if (r > 0.82) {
       left = positive(2 + (Math.random()*4|0)); right = positive(2 + (Math.random()*4|0));
-    } else if (r > 0.78) {
+    } else if (r > 0.76) {
       left = negative(2 + (Math.random()*3|0)); right = negative(2 + (Math.random()*3|0));
     }
     this.gates.push({ z: this.spawnZ, left, right, applied: false });
@@ -603,13 +622,27 @@ export class CrowdRunner {
 
   _spawnBoss() {
     const tier = this.bossesDefeated;
-    const hp = 30 + tier * 25;
+    const hp = 28 + tier * 22;
     this.boss = {
       x: 0, z: this.spawnZ + 10, targetZ: 12,
       hp, maxHp: hp, locked: false, dying: false, dyingT: 0,
       flash: 0, tier,
+      // attack timers
+      cannonCd: 2.6,
+      cannonBalls: [],
+      // tentacle sweep available from tier 1 (Mk II)
+      hasTentacle: tier >= 1,
+      tentacleCd: 5.0,
+      tentaclePhase: 'idle',  // idle | telegraph | sweep
+      tentaclePhaseT: 0,
+      tentacleX: 0,
+      tentacleSweepFrom: 0,
+      tentacleSweepTo: 0,
+      // x-axis drift for boss
+      driftT: 0,
     };
-    // clear other enemies/pickups ahead
+    this.cannonBalls = [];
+    // clear other enemies/pickups ahead so the fight stays clean
     this.enemyGroups = this.enemyGroups.filter(eg => eg.z < this.boss.z - 4);
   }
 
@@ -620,14 +653,133 @@ export class CrowdRunner {
     this.bossesDefeated += 1;
     this.nextBossAt += 500;
     this.score += 500;
+    // Cannon reward: drop a cannon that grants +10 men
+    const reward = 10;
+    const before = this.crewCount;
+    this._setCrewCount(before + reward);
     this.sfx.bossDie();
+    this.sfx.powerup();
     this._screenShake(0.8);
     const proj = this._project(this.boss.x, this.boss.z);
     this._addBurst(proj.x, proj.y - 100 * proj.scale, '#f6c860', 60);
     this._addBurst(proj.x, proj.y - 100 * proj.scale, '#ff7a2a', 40);
-    this._floatTextAt(proj.x, proj.y - 160 * proj.scale, '+500', '#f6c860', 1.8);
+    this._floatTextAt(proj.x, proj.y - 200 * proj.scale, '+500', '#f6c860', 1.8);
+    this._floatTextAt(proj.x, proj.y - 140 * proj.scale, `+${reward} CREW`, '#bdf67a', 2.2);
+    // Trail of pickup-coins burst from boss
+    for (let i = 0; i < 12; i++) {
+      this.pickups.push({
+        x: rand(-0.5, 0.5), z: this.boss.z - 1 + Math.random() * 2,
+        kind: 'coin', taken: false,
+      });
+    }
     // schedule removal
-    setTimeout(() => { if (this.boss) this.boss = null; }, 800);
+    setTimeout(() => { if (this.boss && this.boss.dying) this.boss = null; }, 800);
+  }
+
+  _updateBoss(dt) {
+    const b = this.boss;
+    // gentle horizontal sway
+    b.driftT += dt;
+    b.x = Math.sin(b.driftT * 0.8) * 0.35;
+    // Cannon attack — fires aimed cannonball at player
+    b.cannonCd -= dt;
+    if (b.cannonCd <= 0) {
+      b.cannonCd = rand(2.2, 3.4) - Math.min(1.0, b.tier * 0.3);
+      this._bossFireCannon();
+    }
+    // Tentacle sweep (Mk II+ only)
+    if (b.hasTentacle) {
+      b.tentacleCd -= dt;
+      if (b.tentaclePhase === 'idle' && b.tentacleCd <= 0) {
+        // begin telegraph
+        b.tentaclePhase = 'telegraph';
+        b.tentaclePhaseT = 1.4;  // 1.4s warning
+        // sweep direction toggle
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        b.tentacleSweepFrom = -1.0 * dir;
+        b.tentacleSweepTo = 1.0 * dir;
+        b.tentacleX = b.tentacleSweepFrom;
+      } else if (b.tentaclePhase === 'telegraph') {
+        b.tentaclePhaseT -= dt;
+        if (b.tentaclePhaseT <= 0) {
+          b.tentaclePhase = 'sweep';
+          b.tentaclePhaseT = 0.9;  // sweep duration
+          this._screenShake(0.3);
+        }
+      } else if (b.tentaclePhase === 'sweep') {
+        const t = 1 - Math.max(0, b.tentaclePhaseT / 0.9);
+        b.tentacleX = b.tentacleSweepFrom + (b.tentacleSweepTo - b.tentacleSweepFrom) * t;
+        // hit detection
+        if (Math.abs(this.player.x - b.tentacleX) < 0.18 && !b._sweptThisPhase) {
+          if (this.shieldT > 0) {
+            const proj = this._project(this.player.x, 0.5);
+            this._floatTextAt(proj.x, proj.y - 100, 'BLOCKED', '#7be0ff', 1.2);
+          } else {
+            const dmg = 4 + b.tier * 2;
+            const before = this.crewCount;
+            this._setCrewCount(Math.max(0, before - dmg));
+            const proj = this._project(this.player.x, 0.5);
+            this._floatTextAt(proj.x, proj.y - 100, `-${dmg}`, '#ff5e6c', 1.4);
+            this._addBurst(proj.x, proj.y - 60, '#7a3b8e', 30);
+            this._screenShake(0.5);
+            this.sfx.gateNeg();
+          }
+          b._sweptThisPhase = true;
+        }
+        b.tentaclePhaseT -= dt;
+        if (b.tentaclePhaseT <= 0) {
+          b.tentaclePhase = 'idle';
+          b.tentacleCd = rand(4.5, 6.5);
+          b._sweptThisPhase = false;
+        }
+      }
+    }
+  }
+
+  _bossFireCannon() {
+    const b = this.boss;
+    if (!b) return;
+    // Cannonball aimed slightly ahead of where the player is now
+    const aimX = clamp(this.player.x + this.player.targetX * 0.2, -ROAD_HALF, ROAD_HALF);
+    this.cannonBalls.push({
+      x: b.x, z: b.z - 1,
+      vx: (aimX - b.x) * 0.6,   // gentle lateral correction
+      vz: -18,                   // travels toward camera
+      life: 3.5,
+      dmg: 3 + b.tier,
+    });
+    this.sfx.bossHit();
+    this._screenShake(0.18);
+    const proj = this._project(b.x, b.z);
+    this._addBurst(proj.x, proj.y - 110, '#ff8a30', 16);
+  }
+
+  _updateCannonBalls(dt) {
+    for (const c of this.cannonBalls) {
+      c.x += c.vx * dt;
+      c.z += c.vz * dt;
+      c.life -= dt;
+      if (c.dead) continue;
+      // collision with player
+      if (c.z <= PLAYER_Z + 0.5 && c.z >= PLAYER_Z - 0.8) {
+        if (Math.abs(c.x - this.player.x) < 0.22) {
+          if (this.shieldT > 0) {
+            const proj = this._project(this.player.x, 0.5);
+            this._floatTextAt(proj.x, proj.y - 100, 'BLOCKED', '#7be0ff', 1.2);
+          } else {
+            const before = this.crewCount;
+            this._setCrewCount(Math.max(0, before - c.dmg));
+            const proj = this._project(this.player.x, 0.5);
+            this._floatTextAt(proj.x, proj.y - 100, `-${c.dmg}`, '#ff5e6c', 1.4);
+            this._addBurst(proj.x, proj.y - 60, '#ff7a2a', 40);
+            this._screenShake(0.55);
+            this.sfx.gateNeg();
+          }
+          c.dead = true;
+        }
+      }
+    }
+    this.cannonBalls = this.cannonBalls.filter(c => !c.dead && c.life > 0 && c.z > -3);
   }
 
   // ---- Events ----
@@ -665,9 +817,21 @@ export class CrowdRunner {
         this._addBurst(proj.x, proj.y - 30, '#f6c860', 30);
       } else if (side.kind === 'mult') {
         const before = this.crewCount;
-        this._setCrewCount(before * 2);
-        this._floatTextAt(proj.x, proj.y - 80, '×2 CREW', '#bdf67a', 1.6);
+        const mul = side.val || 2;
+        this._setCrewCount(Math.max(1, Math.floor(before * mul)));
+        this._floatTextAt(proj.x, proj.y - 80, `×${mul} CREW`, '#bdf67a', 1.6);
         this._addBurst(proj.x, proj.y - 30, '#bdf67a', 40);
+      } else if (side.kind === 'half') {
+        const before = this.crewCount;
+        if (this.shieldT > 0) {
+          this._floatTextAt(proj.x, proj.y - 80, 'BLOCKED', '#7be0ff', 1.4);
+        } else {
+          this._setCrewCount(Math.max(0, Math.floor(before * 0.5)));
+          this._floatTextAt(proj.x, proj.y - 80, '×½ CREW', '#ff5e6c', 1.6);
+          this._addBurst(proj.x, proj.y - 30, '#ff5e6c', 36);
+          this.sfx.gateNeg();
+          if (this.crewCount === 0) this._die();
+        }
       }
       this.sfx.powerup();
       this._screenShake(0.22);
@@ -851,6 +1015,8 @@ export class CrowdRunner {
     drawables.push({ z: PLAYER_Z, fn: () => this._drawCrew(ctx) });
     // bullets drawn after crew but with their depth
     for (const bu of this.bullets) drawables.push({ z: bu.z, fn: () => this._drawBullet(ctx, bu) });
+    // boss cannonballs
+    for (const cb of this.cannonBalls) drawables.push({ z: cb.z, fn: () => this._drawCannonBall(ctx, cb) });
     drawables.sort((a, b2) => b2.z - a.z);
     for (const d of drawables) d.fn();
 
@@ -1036,7 +1202,16 @@ export class CrowdRunner {
     else if (side.kind === 'sub') { gradTop = 'rgba(255,94,108,0.85)'; gradBot = 'rgba(200,40,60,0.55)'; label = `${side.val}`; }
     else if (side.kind === 'shield') { gradTop = 'rgba(123,224,255,0.9)'; gradBot = 'rgba(40,160,200,0.55)'; label = '🛡'; textColor = '#fff'; }
     else if (side.kind === 'magnet') { gradTop = 'rgba(246,200,96,0.9)'; gradBot = 'rgba(180,120,30,0.55)'; label = '✦'; }
-    else if (side.kind === 'mult') { gradTop = 'rgba(189,246,122,0.9)'; gradBot = 'rgba(80,160,60,0.55)'; label = '×2'; }
+    else if (side.kind === 'mult') {
+      gradTop = 'rgba(189,246,122,0.9)';
+      gradBot = 'rgba(80,160,60,0.55)';
+      label = side.label || `×${side.val || 2}`;
+    }
+    else if (side.kind === 'half') {
+      gradTop = 'rgba(255,154,90,0.9)';
+      gradBot = 'rgba(170,60,30,0.55)';
+      label = side.label || '×½';
+    }
     const grad = ctx.createLinearGradient(0, y1, 0, y2);
     grad.addColorStop(0, gradTop); grad.addColorStop(1, gradBot);
     ctx.fillStyle = grad;
@@ -1054,8 +1229,11 @@ export class CrowdRunner {
     ctx.fillStyle = textColor;
     ctx.fillText(label, tx, ty);
     // tiny label below for power-ups
-    if (side.kind === 'shield' || side.kind === 'magnet' || side.kind === 'mult') {
-      const sub = side.kind === 'shield' ? 'SHIELD' : side.kind === 'magnet' ? 'MAGNET' : 'DOUBLE';
+    if (side.kind === 'shield' || side.kind === 'magnet' || side.kind === 'mult' || side.kind === 'half') {
+      const sub = side.kind === 'shield' ? 'SHIELD'
+        : side.kind === 'magnet' ? 'MAGNET'
+        : side.kind === 'half' ? 'HALF'
+        : 'MULTIPLY';
       ctx.font = `700 ${Math.max(8, 14 * leftProj.scale)}px "DM Sans", sans-serif`;
       ctx.fillStyle = '#0c1a2a';
       ctx.fillText(sub, tx, ty + fontSize * 0.5);
@@ -1313,6 +1491,125 @@ export class CrowdRunner {
     ctx.lineTo(x + headR * 0.35, cy - headR * 0.85);
     ctx.closePath(); ctx.fill();
 
+    // ---- Boss cannon (mounted below jaw) ----
+    const cannonY = cy + headR * 0.7;
+    const cannonX = x;
+    const cannonW = headR * 0.95;
+    const cannonH = headR * 0.5;
+    // wheel
+    ctx.fillStyle = '#3a1a08';
+    ctx.beginPath(); ctx.arc(cannonX - cannonW * 0.35, cannonY + cannonH * 0.55, cannonH * 0.45, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cannonX + cannonW * 0.35, cannonY + cannonH * 0.55, cannonH * 0.45, 0, Math.PI*2); ctx.fill();
+    // wheel hub
+    ctx.fillStyle = '#f6c860';
+    ctx.beginPath(); ctx.arc(cannonX - cannonW * 0.35, cannonY + cannonH * 0.55, cannonH * 0.15, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cannonX + cannonW * 0.35, cannonY + cannonH * 0.55, cannonH * 0.15, 0, Math.PI*2); ctx.fill();
+    // carriage
+    ctx.fillStyle = '#5a3a10';
+    ctx.fillRect(cannonX - cannonW / 2, cannonY + cannonH * 0.3, cannonW, cannonH * 0.3);
+    // barrel
+    const barrelGrad = ctx.createLinearGradient(cannonX - cannonW/2, cannonY, cannonX - cannonW/2, cannonY + cannonH * 0.4);
+    barrelGrad.addColorStop(0, '#3a3a3a');
+    barrelGrad.addColorStop(1, '#0a0a0a');
+    ctx.fillStyle = barrelGrad;
+    ctx.fillRect(cannonX - cannonW * 0.45, cannonY - cannonH * 0.05, cannonW * 0.9, cannonH * 0.4);
+    // muzzle ring + glow if recently fired
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(cannonX + cannonW * 0.35, cannonY - cannonH * 0.1, cannonW * 0.1, cannonH * 0.5);
+    if (boss.cannonCd > 2.0) {
+      // recently fired (cannonCd was reset to ~2.6 after fire) -> draw flash
+      const flashR = headR * 0.35 * Math.max(0, (boss.cannonCd - 2.0) / 0.6);
+      const fg = ctx.createRadialGradient(cannonX + cannonW * 0.5, cannonY + cannonH * 0.05, 1,
+        cannonX + cannonW * 0.5, cannonY + cannonH * 0.05, flashR);
+      fg.addColorStop(0, 'rgba(255,255,200,1)');
+      fg.addColorStop(0.4, 'rgba(255,140,40,0.7)');
+      fg.addColorStop(1, 'rgba(255,40,0,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(cannonX + cannonW * 0.5, cannonY + cannonH * 0.05, flashR, 0, Math.PI*2); ctx.fill();
+    }
+    // Mk II badge for tier 1+
+    if (boss.tier >= 1) {
+      ctx.fillStyle = '#f6c860';
+      ctx.font = `900 ${Math.max(10, 18 * s * scale)}px "Cinzel", serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = Math.max(2, 4 * s * scale);
+      ctx.strokeStyle = '#3a1a08';
+      const mkY = cy - headR * 1.25;
+      ctx.strokeText('Mk II', x, mkY);
+      ctx.fillText('Mk II', x, mkY);
+      ctx.textAlign = 'left';
+    }
+
     ctx.globalAlpha = 1;
+
+    // ---- Tentacle telegraph / sweep (Mk II+) ----
+    if (boss.hasTentacle && !boss.dying) {
+      if (boss.tentaclePhase === 'telegraph') {
+        // glowing warning line at sweepFrom position, vibrating
+        const tProj = this._project(boss.tentacleX, 0.5);
+        const flicker = 0.5 + 0.5 * Math.sin(this.tFrame * 0.7);
+        ctx.fillStyle = `rgba(255,40,80,${0.35 + flicker * 0.35})`;
+        // vertical danger zone
+        const w = 22 * tProj.scale + 8;
+        const top = tProj.y - 240 * tProj.scale;
+        ctx.fillRect(tProj.x - w / 2, top, w, tProj.y - top);
+        ctx.strokeStyle = `rgba(255,80,100,${0.7 + flicker * 0.3})`;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(tProj.x - w / 2, top, w, tProj.y - top);
+      } else if (boss.tentaclePhase === 'sweep') {
+        // draw a thick tentacle snaking down to ground at tentacleX
+        const tProj = this._project(boss.tentacleX, 0.4);
+        ctx.strokeStyle = '#5a2a6e';
+        ctx.lineWidth = Math.max(8, 28 * tProj.scale);
+        const segs = 8;
+        ctx.beginPath();
+        const headProj = this._project(boss.tentacleX, boss.z - 0.6);
+        ctx.moveTo(headProj.x, headProj.y - 60 * headProj.scale);
+        for (let i = 1; i <= segs; i++) {
+          const tt = i / segs;
+          const zz = (boss.z - 0.6) * (1 - tt) + 0 * tt;
+          const xx = boss.tentacleX + Math.sin(tt * 6 + this.tFrame * 0.3) * 0.08;
+          const sp = this._project(xx, zz);
+          ctx.lineTo(sp.x, sp.y - 40 * sp.scale * (1 - tt));
+        }
+        ctx.stroke();
+        // suckers (decorative)
+        ctx.fillStyle = '#8e4ba0';
+        for (let i = 1; i <= segs; i += 2) {
+          const tt = i / segs;
+          const zz = (boss.z - 0.6) * (1 - tt);
+          const xx = boss.tentacleX + Math.sin(tt * 6 + this.tFrame * 0.3) * 0.08;
+          const sp = this._project(xx, zz);
+          ctx.beginPath(); ctx.arc(sp.x, sp.y - 40 * sp.scale * (1 - tt), 5 * sp.scale + 2, 0, Math.PI*2); ctx.fill();
+        }
+      }
+    }
+  }
+
+  _drawCannonBall(ctx, c) {
+    if (c.z > FAR_Z || c.z < -1) return;
+    const proj = this._project(c.x, c.z);
+    const r = Math.max(4, 18 * proj.scale);
+    const cy = proj.y - 50 * proj.scale;
+    // trailing smoke
+    for (let i = 1; i <= 5; i++) {
+      const back = this._project(c.x - (c.vx * 0.04 * i), c.z + 0.6 * i);
+      ctx.globalAlpha = (5 - i) / 6 * 0.5;
+      ctx.fillStyle = '#a0a0a0';
+      ctx.beginPath();
+      ctx.arc(back.x, back.y - 50 * back.scale, r * 0.7 * back.scale / proj.scale, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // ball
+    const g = ctx.createRadialGradient(proj.x - r * 0.3, cy - r * 0.3, 1, proj.x, cy, r);
+    g.addColorStop(0, '#666');
+    g.addColorStop(0.7, '#1a1a1a');
+    g.addColorStop(1, '#000');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(proj.x, cy, r, 0, Math.PI*2); ctx.fill();
+    // glowing ember at center
+    ctx.fillStyle = '#ff7a2a';
+    ctx.beginPath(); ctx.arc(proj.x - r * 0.2, cy - r * 0.2, r * 0.25, 0, Math.PI*2); ctx.fill();
   }
 }

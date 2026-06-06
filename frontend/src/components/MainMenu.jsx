@@ -75,20 +75,29 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
                 title="Red Gate · −N"
                 desc="Subtracts N crew — pick the lesser evil." />
               <RuleRow color="#bdf67a" icon={<Users size={14} />}
-                title="×2 Gate"
-                desc="Doubles your entire crew. Hunt these greedily." />
+                title="×2 / ×3 Gates"
+                desc="Multiply your entire crew. ×3 is a rare jackpot." />
+              <RuleRow color="#ff9a5a" icon={<Minus size={14} />}
+                title="×½ Gate"
+                desc="Halves the crew — avoid unless paired with ×3." />
               <RuleRow color="#7be0ff" icon={<Shield size={14} />}
                 title="Shield Gate"
-                desc="6 s of invincibility — blocks red gates & enemies." />
+                desc="6 s of invincibility — blocks red gates, sweeps & cannonballs." />
               <RuleRow color="#f6c860" icon={<Sparkles size={14} />}
                 title="Magnet Gate"
                 desc="6 s of coin-pulling on every doubloon in sight." />
               <RuleRow color="#f4e8c1" icon={<Skull size={14} />}
                 title="Skeleton Band"
-                desc="Head-on clash. Your crew auto-fires muskets." />
+                desc="Charging mob. Your crew shoots back — hold FIRE." />
               <RuleRow color="#a8302b" icon={<Crosshair size={14} />}
-                title="Skull Kraken Boss"
-                desc="Every 500 m, a giant skull blocks the way. Empty the magazines." />
+                title="Skull Kraken (Mk I @ 500m)"
+                desc="Cannon-equipped boss. Dodge cannonballs, empty your magazines." />
+              <RuleRow color="#7a3b8e" icon={<Crosshair size={14} />}
+                title="Skull Kraken Mk II (1 000 m+)"
+                desc="Adds a sweeping tentacle attack. Telegraph then sweep — dodge sideways." />
+              <RuleRow color="#bdf67a" icon={<Users size={14} />}
+                title="Boss Bounty"
+                desc="Every fallen kraken drops a cannon worth +10 crew + 500 score." />
               <RuleRow color="#8eb4ff" icon={<CloudRain size={14} />}
                 title="Shifting Tides"
                 desc="The bridge rotates through sunset, dawn, storm & night biomes." />
