@@ -34,7 +34,7 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
         });
         setCardUrl(cardData);
       } catch (err) {
-        console.error(err);
+        // share-card generation is best-effort; fall through with no card
       }
     }
     const saved = await onSubmit(name.trim(), cardData);
@@ -59,7 +59,6 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
       });
       setCardUrl(url);
     } catch (err) {
-      console.error(err);
       toast.error('Could not draw the share card.');
     } finally {
       setGenerating(false);

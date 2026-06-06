@@ -46,12 +46,12 @@ class HighScoreCreate(BaseModel):
 
 
 @api_router.get("/")
-async def root():
+async def root() -> dict[str, str]:
     return {"message": "Captnhack Attack API"}
 
 
 @api_router.post("/scores", response_model=HighScore)
-async def submit_score(payload: HighScoreCreate):
+async def submit_score(payload: HighScoreCreate) -> HighScore:
     obj = HighScore(**payload.model_dump(exclude={"card_image_b64"}))
     doc = obj.model_dump()
     doc['timestamp'] = doc['timestamp'].isoformat()
@@ -67,7 +67,7 @@ async def submit_score(payload: HighScoreCreate):
 
 
 @api_router.get("/scores", response_model=List[HighScore])
-async def get_scores(limit: int = 10):
+async def get_scores(limit: int = 10) -> List[HighScore]:
     cursor = db.high_scores.find({}, {"_id": 0, "card_image_b64": 0}).sort("score", -1).limit(min(limit, 50))
     rows = await cursor.to_list(50)
     for r in rows:
@@ -77,26 +77,26 @@ async def get_scores(limit: int = 10):
 
 
 @api_router.get("/scores/rank/{score}")
-async def get_rank(score: int):
+async def get_rank(score: int) -> dict[str, int]:
     higher = await db.high_scores.count_documents({"score": {"$gt": score}})
     total = await db.high_scores.count_documents({})
     return {"rank": higher + 1, "total": total + 1}
 
 
 @api_router.get("/scores/{score_id}/card.png")
-async def get_card_png(score_id: str):
+async def get_card_png(score_id: str) -> Response:
     doc = await db.high_scores.find_one({"id": score_id}, {"_id": 0, "card_image_b64": 1})
     if not doc or not doc.get('card_image_b64'):
         raise HTTPException(404, "Card not found")
     try:
-        png = base64.b64decode(doc['card_image_b64'])
-    except Exception:
-        raise HTTPException(500, "Corrupt card data")
-    return Response(content=png, media_type='image/png', headers={'Cache-Control': 'public, max-age=86400'})
+        png_bytes: bytes = base64.b64decode(doc['card_image_b64'])
+    except Exception as exc:
+        raise HTTPException(500, "Corrupt card data") from exc
+    return Response(content=png_bytes, media_type='image/png', headers={'Cache-Control': 'public, max-age=86400'})
 
 
 @api_router.get("/r/{score_id}")
-async def share_landing(score_id: str, request: Request):
+async def share_landing(score_id: str, request: Request) -> HTMLResponse:
     """HTML landing page with OG meta — when pasted in Discord/Twitter/iMessage the unfurled preview
     shows the player's run card. Real users get redirected to the game.
     """
@@ -165,5 +165,5 @@ logger = logging.getLogger(__name__)
 
 
 @app.on_event("shutdown")
-async def shutdown_db_client():
+async def shutdown_db_client() -> None:
     client.close()

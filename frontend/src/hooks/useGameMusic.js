@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 // Plays a looping theme during gameplay, fades to silent on pause/menu/dead.
 // Wired up via props from the game state.
@@ -6,25 +6,25 @@ const THEME_SRC = '/audio/theme.mp3';
 
 export function useGameMusic({ running, paused, dead, muted }) {
   const audioRef = useRef(null);
-  const [ready, setReady] = useState(false);
 
-  // Lazy-create the Audio element once a user gesture has unlocked autoplay.
+  // Lazy-create the Audio element once.
   useEffect(() => {
-    if (audioRef.current) return;
+    if (audioRef.current) return undefined;
     const a = new Audio(THEME_SRC);
     a.loop = true;
     a.volume = 0;
     a.preload = 'auto';
     audioRef.current = a;
-    const onCanPlay = () => setReady(true);
-    a.addEventListener('canplaythrough', onCanPlay);
-    return () => a.removeEventListener('canplaythrough', onCanPlay);
+    return () => {
+      a.pause();
+      audioRef.current = null;
+    };
   }, []);
 
   // Drive play/pause + volume based on state
   useEffect(() => {
     const a = audioRef.current;
-    if (!a) return;
+    if (!a) return undefined;
     const shouldPlay = running && !paused && !dead;
     if (shouldPlay) {
       const playPromise = a.play();
@@ -32,13 +32,13 @@ export function useGameMusic({ running, paused, dead, muted }) {
     } else {
       a.pause();
     }
+    return undefined;
   }, [running, paused, dead]);
 
   useEffect(() => {
     const a = audioRef.current;
-    if (!a) return;
+    if (!a) return undefined;
     const target = muted ? 0 : 0.45;
-    // simple fade
     const start = a.volume;
     const dur = 250;
     const t0 = performance.now();
@@ -52,5 +52,5 @@ export function useGameMusic({ running, paused, dead, muted }) {
     return () => cancelAnimationFrame(raf);
   }, [muted, running]);
 
-  return { ready };
+  return { ready: !!audioRef.current };
 }

@@ -44,7 +44,7 @@ export default function GamePage() {
     game.mount();
     gameRef.current = game;
     return () => game.unmount();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (state.dead && screen === 'play') setScreen('gameover');
@@ -56,13 +56,12 @@ export default function GamePage() {
       const res = await axios.get(`${API}/scores?limit=10`);
       setScores(res.data || []);
     } catch (e) {
-      console.error(e);
       toast.error("Couldn't load the captain's ledger");
     } finally {
       setScoresLoading(false);
     }
   };
-  useEffect(() => { loadScores(); }, []);
+  useEffect(() => { loadScores(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleStart = () => { setScreen('play'); gameRef.current?.start(); };
   const handleRestart = () => { setScreen('play'); gameRef.current?.start(); };
@@ -89,7 +88,6 @@ export default function GamePage() {
       await loadScores();
       return res.data;     // returns the saved score (incl. id)
     } catch (e) {
-      console.error(e);
       toast.error('The sea ate your score. Try again.');
       return false;
     } finally {
