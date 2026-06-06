@@ -663,9 +663,15 @@ export class CrowdRunner {
       // power-up gate
       const choices = ['shield', 'magnet', 'mult'];
       const pType = choices[Math.random() * choices.length | 0];
-      const pSide = pType === 'mult'
-        ? (Math.random() < 0.3 ? { kind: 'mult', val: 3, label: '×3' } : { kind: 'mult', val: 2, label: '×2' })
-        : { kind: pType, val: 5 };
+      // Pick the power-up side without nested ternaries
+      let pSide;
+      if (pType === 'mult') {
+        pSide = Math.random() < 0.3
+          ? { kind: 'mult', val: 3, label: '×3' }
+          : { kind: 'mult', val: 2, label: '×2' };
+      } else {
+        pSide = { kind: pType, val: 5 };
+      }
       if (Math.random() < 0.5) left = pSide; else right = pSide;
     } else if (r > 0.55) {
       // Twice as common: double-negative pair — leaves a thin SAFE GAP between them

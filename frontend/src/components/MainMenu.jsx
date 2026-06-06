@@ -127,11 +127,14 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
             <div className="flex items-center gap-2 mb-3 text-[#f6c860] font-display uppercase tracking-[0.25em] text-xs">
               <Skull size={14} /> Captain's Ledger
             </div>
-            {scoresLoading ? (
-              <div className="text-[#a89671] text-sm">Hoisting the colors…</div>
-            ) : scores.length === 0 ? (
-              <div className="text-[#a89671] text-sm">No legends yet. Be the first.</div>
-            ) : (
+            {(() => {
+              if (scoresLoading) {
+                return <div className="text-[#a89671] text-sm">Hoisting the colors…</div>;
+              }
+              if (scores.length === 0) {
+                return <div className="text-[#a89671] text-sm">No legends yet. Be the first.</div>;
+              }
+              return (
               <ol className="space-y-1.5 text-[#f4e8c1]">
                 {scores.slice(0, 8).map((s, i) => (
                   <li key={s.id || i} className="flex items-center justify-between text-sm font-display" data-testid={`score-row-${i}`}>
@@ -148,7 +151,8 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
                   </li>
                 ))}
               </ol>
-            )}
+              );
+            })()}
           </Card>
         </div>
       </div>
