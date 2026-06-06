@@ -6,11 +6,14 @@ import MainMenu from '@/components/MainMenu';
 import HUD from '@/components/HUD';
 import GameOver from '@/components/GameOver';
 import PauseOverlay from '@/components/PauseOverlay';
+import { useGameMusic } from '@/hooks/useGameMusic';
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 const initialState = {
   crew: 1, score: 0, distance: 0, coins: 0, kills: 0, speed: 22,
+  shieldT: 0, magnetT: 0, boss: null, bossesDefeated: 0,
+  biome: 'sunset', muted: false, firing: false,
   dead: false, paused: false, running: false,
 };
 
@@ -22,6 +25,13 @@ export default function GamePage() {
   const [scores, setScores] = useState([]);
   const [scoresLoading, setScoresLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useGameMusic({
+    running: state.running,
+    paused: state.paused,
+    dead: state.dead,
+    muted: state.muted,
+  });
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -85,7 +95,13 @@ export default function GamePage() {
       <canvas ref={canvasRef} className="game-canvas" data-testid="game-canvas" />
 
       {screen === 'play' && !state.dead && (
-        <HUD state={state} onPause={() => gameRef.current?.togglePause()} />
+        <HUD
+          state={state}
+          onPause={() => gameRef.current?.togglePause()}
+          onMute={() => gameRef.current?.toggleMute()}
+          onFireDown={() => gameRef.current?.setFiring(true)}
+          onFireUp={() => gameRef.current?.setFiring(false)}
+        />
       )}
 
       {screen === 'play' && state.paused && (

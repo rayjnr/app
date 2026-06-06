@@ -1,4 +1,5 @@
-import { Skull, Anchor, Hand, Coins, Users, Plus, Minus } from 'lucide-react';
+import { Skull, Anchor, Hand, Coins, Users, Plus, Minus, Shield, Sparkles, Crosshair, CloudRain } from 'lucide-react';
+import Logo from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -11,18 +12,28 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
     >
       <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-10 max-w-6xl w-full items-start">
         <div className="space-y-7 fade-up">
-          <div className="flex items-center gap-3 text-[#f6c860] font-display tracking-[0.4em] text-xs uppercase">
-            <Anchor size={16} /> A Pirate Crew Brawl
+          <div className="flex items-center gap-4">
+            <Logo size={72} data-testid="app-logo" />
+            <div>
+              <div className="flex items-center gap-2 text-[#f6c860] font-display tracking-[0.4em] text-[10px] uppercase">
+                <Anchor size={12} /> A Pirate Crew Brawl
+              </div>
+              <div className="font-pirate text-[#d8c89a] tracking-[0.15em] text-sm mt-1">Plunder · Pillage · Persist</div>
+            </div>
           </div>
           <h1 className="font-pirate text-6xl md:text-7xl lg:text-8xl leading-[0.95] text-[#f4e8c1] title-glow">
             Pirate Crew<br />
             <span className="text-[#f6c860]">Runner</span>
           </h1>
           <p className="text-[#d8c89a] text-base md:text-lg max-w-xl leading-relaxed">
-            Lead your crew across an endless red-rope bridge. Drag through{' '}
-            <span className="text-[#5ec8ff] font-bold">blue gates</span> to recruit more pirates,
-            dodge the <span className="text-[#ff5e6c] font-bold">red gates</span> that send them
-            overboard, and slam into skeleton war-bands head-on. The bigger your crew, the longer you survive.
+            Lead your crew across an endless red-rope bridge through{' '}
+            <span className="text-[#d57a3a] font-bold">sunset</span>,{' '}
+            <span className="text-[#9aa6c0] font-bold">storm</span>, and{' '}
+            <span className="text-[#3a3a5e] font-bold">night</span>. Recruit pirates at{' '}
+            <span className="text-[#5ec8ff] font-bold">blue gates</span>, dodge{' '}
+            <span className="text-[#ff5e6c] font-bold">red gates</span>, and let your crew's
+            muskets shred skeleton war-bands. Every <span className="gold-text font-bold">500 m</span>, a
+            Skull Kraken rises from the deep. Bring enough guns.
           </p>
 
           <div className="flex flex-wrap gap-3 items-center">
@@ -44,8 +55,9 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
             <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-[#2a1a08] font-display text-sm">
               <div><b>Drag</b> / <b>Swipe</b> — Steer crew</div>
               <div><b>A / D</b> or <b>← →</b> — Keyboard</div>
+              <div><b>Hold / Space</b> — Fire muskets</div>
               <div><b>P / Esc</b> — Pause</div>
-              <div><b>Hold center</b> — Stay still</div>
+              <div><b>M</b> — Mute SFX</div>
             </div>
           </Card>
         </div>
@@ -57,20 +69,29 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
             </div>
             <ul className="space-y-3 text-sm">
               <RuleRow color="#5ec8ff" icon={<Plus size={14} />}
-                title="Blue Gate"
-                desc="Adds the printed number of crewmates to your gang." />
+                title="Blue Gate · +N"
+                desc="Adds N crewmates to your gang." />
               <RuleRow color="#ff5e6c" icon={<Minus size={14} />}
-                title="Red Gate"
-                desc="Subtracts that many crewmates — pick the lesser evil." />
+                title="Red Gate · −N"
+                desc="Subtracts N crew — pick the lesser evil." />
+              <RuleRow color="#bdf67a" icon={<Users size={14} />}
+                title="×2 Gate"
+                desc="Doubles your entire crew. Hunt these greedily." />
+              <RuleRow color="#7be0ff" icon={<Shield size={14} />}
+                title="Shield Gate"
+                desc="6 s of invincibility — blocks red gates & enemies." />
+              <RuleRow color="#f6c860" icon={<Sparkles size={14} />}
+                title="Magnet Gate"
+                desc="6 s of coin-pulling on every doubloon in sight." />
               <RuleRow color="#f4e8c1" icon={<Skull size={14} />}
                 title="Skeleton Band"
-                desc="Head-on clash. Both sides lose units 1-for-1." />
-              <RuleRow color="#f6c860" icon={<Coins size={14} />}
-                title="Doubloons"
-                desc="Coin trails on the planks — sweet, sweet score." />
-              <RuleRow color="#a8302b" icon={<Skull size={14} />}
-                title="Wipeout"
-                desc="If your crew hits zero, the kraken takes the captain." />
+                desc="Head-on clash. Your crew auto-fires muskets." />
+              <RuleRow color="#a8302b" icon={<Crosshair size={14} />}
+                title="Skull Kraken Boss"
+                desc="Every 500 m, a giant skull blocks the way. Empty the magazines." />
+              <RuleRow color="#8eb4ff" icon={<CloudRain size={14} />}
+                title="Shifting Tides"
+                desc="The bridge rotates through sunset, dawn, storm & night biomes." />
             </ul>
           </Card>
 

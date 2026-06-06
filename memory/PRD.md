@@ -8,32 +8,56 @@
 ## Vision
 A polished pirate-themed "Crowd Runner" game: lead a single captain across an endless red-rope bridge, recruit pirates through blue gates, dodge red gates, head-on clash with skeleton war bands, all in a faux-3D perspective with sunset atmosphere.
 
-## Current Build (2026-02)
+## What's Implemented (2026-02)
 ### Engine
 - `/app/frontend/src/game/CrowdRunner.js` — single-file canvas engine
-- Faux-3D perspective projection (`project(x, z) -> {x, y, scale}`)
-- Animated bridge planks, red rails + suspension posts, parallax sun/sea
-- Depth-sorted entity rendering
+- Faux-3D perspective projection
+- Animated bridge planks + suspension posts, parallax sun/sea, depth-sorted entities
 
 ### Gameplay
 - Player starts as 1 captain, grows crew via gates
-- Blue gates `+N`, red gates `-N`, paired left/right
-- Skeleton bands at varying counts — 1-for-1 attrition battle
-- Coin trails for score
-- Score = distance·2 + kills·10 + coins·5 + crew·15
+- **Gate types**: Blue (+N), Red (-N), Green (×2 crew), Shield (6s invuln), Magnet (6s coin pull)
+- Skeleton bands — 1-for-1 attrition battle
+- **Crew auto-fires muskets** at any visible target (boss or enemy group), with bullet tracers
+- **Skull Kraken Boss every 500m** — locks the road, HP bar, must be shot down; +500 score per kill
+- Coin trails
+- Score = distance·2 + kills·10 + coins·5 + crew·15 + bosses·500
 - Game over when crew hits 0
-- Increasing speed with distance
+
+### Biomes (rotate every 350m)
+- Sunset (default)
+- Black Night (stars, moon, cyan accents)
+- Stormwall (rain + thunder shake)
+- Dawn Tide (pink/orange sky, lighter wood)
+
+### SFX (Web Audio API, procedural)
+- Gate positive (rising chime), gate negative (descending growl)
+- Coin pickup (tinkle), crew musket shots (pop), boss hit (thump), boss death (boom)
+- Power-up acquisition (triadic chime), death (low boom), thunder
+- Mute toggle (M key or HUD button)
 
 ### Controls
-- Mouse / touch drag horizontally
-- Keyboard A/D or arrow keys
-- P/Esc to pause
+- Mouse / touch drag horizontally to steer
+- **Hold Space, click-and-hold, or tap the on-screen FIRE button to fire** (no auto-fire)
+- Keyboard A/D or arrows
+- P/Esc pause, M mute
 
 ### UI
-- Main menu (Pirate Crew Runner title, Rules of the Run, Articles of Engagement, Captain's Ledger)
-- HUD overlay (crew count cyan, score, distance, coins, kills, speed, pause)
-- Pause overlay ("Becalmed")
-- Game over with stats grid + ledger submission
+- **App logo**: brass medallion with skull, red bandana, crossed muskets — used in menu & game-over card
+- Main menu with 8-row "Rules of the Run" panel + tagline "Plunder · Pillage · Persist"
+- HUD: crew (cyan), score, distance, coins, kills, speed, bosses defeated, shield/magnet timer chips, biome chip, mute/pause buttons
+- **Glowing red FIRE button** (bottom-right) for hold-to-fire
+- **Boss HP bar** appears top-center when boss is active
+- Pause / game-over / leaderboard intact
+
+### Audio
+- **Theme music** (`/audio/theme.mp3`, sourced from user's Google Drive) — auto-plays during gameplay, fades on pause/menu
+- Procedural SFX (Web Audio API): gate chimes, coin tinkle, musket pop, boss hits, thunder during storm
+- Single M-key mutes everything
+
+### Skeleton AI
+- Skeletons no longer wait — each band charges toward the player with its own speed (scales with distance)
+- Slight lateral drift toward player's lane for a swarming feel
 
 ### Backend
 - FastAPI + MongoDB

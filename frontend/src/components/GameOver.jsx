@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skull, RotateCcw, Home, Coins, Footprints, Crosshair } from 'lucide-react';
+import Logo from '@/components/Logo';
 
 export default function GameOver({ state, onRestart, onMenu, onSubmit, submitting }) {
   const [name, setName] = useState('');
@@ -23,7 +24,8 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
     >
       <Card className="parchment p-8 max-w-md w-full fade-up">
         <div className="flex flex-col items-center text-center">
-          <Skull size={56} className="text-[#5a1a0a] mb-2 sway" />
+          <Logo size={64} glow={false} className="mb-1 opacity-70" />
+          <Skull size={40} className="text-[#5a1a0a] mb-2 sway -mt-2" />
           <div className="font-pirate text-5xl text-[#2a1a08] title-glow" style={{ textShadow: '0 2px 0 #6b4423' }}>
             Dead Men Tell No Tales
           </div>

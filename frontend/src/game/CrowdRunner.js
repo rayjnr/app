@@ -1,28 +1,130 @@
-// Crowd Runner — pirate edition
-// 3D-perspective canvas renderer where the player commands a crew of pirates
-// running down a long bridge-plank. Gates add/subtract crew. Enemy crews block
-// the path and fight your crew (larger number wins the exchange).
-//
-// Controls: drag (mouse or touch) horizontally to steer.
+// Crowd Runner — Pirate Edition
+// Faux-3D crowd-runner with guns, gates, bosses, biomes, and procedural SFX.
 
-const ROAD_HALF = 1.0;            // world x bounds: [-1, 1]
-const FAR_Z = 60;                 // farthest visible z
+const ROAD_HALF = 1.0;
+const FAR_Z = 60;
 const SPAWN_Z = 55;
 const PLAYER_Z = 0;
-const BASE_SPEED = 22;            // world z units per second
-const MAX_SPEED = 38;
+const BASE_SPEED = 22;
+const MAX_SPEED = 42;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 
+// ----- Biomes ---------------------------------------------------------------
+const BIOMES = [
+  {
+    id: 'sunset',
+    sky: ['#0b2440', '#3a3a5e', '#d57a3a'],
+    sun: { x: 0.62, color: '#ffe39a', halo: ['rgba(255,225,150,1)','rgba(255,140,80,0.45)','rgba(255,80,40,0)'] },
+    water: ['#1a3a5a', '#06121f'],
+    rail: '#c43b2a',
+    plank: ['#6b4423', '#8a5a1c'],
+    accent: '#f6c860',
+  },
+  {
+    id: 'night',
+    sky: ['#06081e', '#0e1233', '#2a1d4a'],
+    sun: { x: 0.7, color: '#e8ecff', halo: ['rgba(232,236,255,1)','rgba(150,170,255,0.4)','rgba(80,90,180,0)'] },
+    water: ['#0a1638', '#03060e'],
+    rail: '#7a3b8e',
+    plank: ['#3a2e4a', '#241a36'],
+    accent: '#8eb4ff',
+    stars: true,
+  },
+  {
+    id: 'storm',
+    sky: ['#0d1418', '#1a1f24', '#3c3a36'],
+    sun: { x: 0.5, color: '#cfd6dc', halo: ['rgba(207,214,220,0.8)','rgba(120,130,140,0.3)','rgba(40,50,60,0)'] },
+    water: ['#1a2228', '#070c10'],
+    rail: '#8a3a2c',
+    plank: ['#3a2a1a', '#241810'],
+    accent: '#e3e8ec',
+    rain: true,
+  },
+  {
+    id: 'dawn',
+    sky: ['#1a2e58', '#9a6388', '#ffb988'],
+    sun: { x: 0.32, color: '#fff0d4', halo: ['rgba(255,240,212,1)','rgba(255,180,140,0.4)','rgba(255,120,80,0)'] },
+    water: ['#2a4870', '#0a1b30'],
+    rail: '#e0556a',
+    plank: ['#a8723a', '#6b4423'],
+    accent: '#ffd2a8',
+  },
+];
+
+// ----- Procedural SFX -------------------------------------------------------
+class SFX {
+  constructor() {
+    this.muted = false;
+    this.ctx = null;
+  }
+  _ensure() {
+    if (this.ctx) return this.ctx;
+    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { this.ctx = null; }
+    return this.ctx;
+  }
+  setMuted(m) { this.muted = m; }
+  _tone({ freq = 440, type = 'sine', dur = 0.12, vol = 0.18, slide = 0, attack = 0.005, decay = 0.12 }) {
+    if (this.muted) return;
+    const ctx = this._ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    if (slide) osc.frequency.linearRampToValueAtTime(freq + slide, ctx.currentTime + dur);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + decay);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + dur + 0.05);
+  }
+  gatePos() {
+    this._tone({ freq: 520, type: 'triangle', dur: 0.18, slide: 380, vol: 0.22, decay: 0.18 });
+    setTimeout(() => this._tone({ freq: 800, type: 'triangle', dur: 0.12, slide: 220, vol: 0.18 }), 60);
+  }
+  gateNeg() {
+    this._tone({ freq: 320, type: 'sawtooth', dur: 0.22, slide: -180, vol: 0.18, decay: 0.22 });
+  }
+  coin() {
+    this._tone({ freq: 1100, type: 'square', dur: 0.06, vol: 0.1, decay: 0.06 });
+    setTimeout(() => this._tone({ freq: 1500, type: 'square', dur: 0.08, vol: 0.1, decay: 0.08 }), 40);
+  }
+  shoot() {
+    this._tone({ freq: 220, type: 'square', dur: 0.04, vol: 0.04, slide: -120, decay: 0.04 });
+  }
+  bossHit() {
+    this._tone({ freq: 180, type: 'sawtooth', dur: 0.1, vol: 0.18, slide: -80, decay: 0.1 });
+  }
+  bossDie() {
+    this._tone({ freq: 90, type: 'sawtooth', dur: 0.5, vol: 0.28, slide: -40, decay: 0.5 });
+    setTimeout(() => this._tone({ freq: 220, type: 'triangle', dur: 0.4, vol: 0.2, slide: 220, decay: 0.4 }), 120);
+  }
+  death() {
+    this._tone({ freq: 240, type: 'sawtooth', dur: 0.5, vol: 0.28, slide: -180, decay: 0.5 });
+  }
+  powerup() {
+    this._tone({ freq: 660, type: 'triangle', dur: 0.1, vol: 0.18, slide: 400 });
+    setTimeout(() => this._tone({ freq: 990, type: 'triangle', dur: 0.12, vol: 0.18, slide: 300 }), 80);
+    setTimeout(() => this._tone({ freq: 1320, type: 'triangle', dur: 0.16, vol: 0.18, slide: 200 }), 160);
+  }
+  thunder() {
+    this._tone({ freq: 60, type: 'sawtooth', dur: 0.6, vol: 0.18, slide: -30, decay: 0.6 });
+  }
+}
+
+// ----- Engine ---------------------------------------------------------------
 export class CrowdRunner {
   constructor(canvas, { onState } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onState = onState || (() => {});
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.sfx = new SFX();
 
-    // bound handlers
     this._kd = this._onKey.bind(this, true);
     this._ku = this._onKey.bind(this, false);
     this._pointerDown = this._pointerDown.bind(this);
@@ -32,6 +134,7 @@ export class CrowdRunner {
 
     this.keys = new Set();
     this.dragging = false;
+    this.firing = false;
     this.dragStartX = 0;
     this.dragStartPlayerX = 0;
 
@@ -39,13 +142,13 @@ export class CrowdRunner {
     this.running = false;
     this.paused = false;
     this.dead = false;
-
     this._screenShakeT = 0;
+
     this.reset(true);
     this._resize();
   }
 
-  // ---- Lifecycle ----------------------------------------------------------
+  // ---- Lifecycle ----
   mount() {
     window.addEventListener('keydown', this._kd);
     window.addEventListener('keyup', this._ku);
@@ -68,12 +171,9 @@ export class CrowdRunner {
     this.running = false;
     cancelAnimationFrame(this._raf);
   }
-
   start() {
     this.reset();
-    this.running = true;
-    this.paused = false;
-    this.dead = false;
+    this.running = true; this.paused = false; this.dead = false;
     this.lastTime = performance.now();
     this._loop(this.lastTime);
     this._emit();
@@ -87,40 +187,60 @@ export class CrowdRunner {
     }
     this._emit();
   }
+  toggleMute() {
+    this.sfx.setMuted(!this.sfx.muted);
+    this._emit();
+  }
   reset(initial = false) {
     const W = this.canvas.width / this.dpr;
     const H = this.canvas.height / this.dpr;
     this.world = { W, H, horizonY: H * 0.32, groundY: H * 0.96 };
     this.player = { x: 0, z: PLAYER_Z, targetX: 0 };
-    this.crewCount = 1;             // visible crowd size
-    this.crew = [{ ox: 0, oz: 0, jitterT: 0 }]; // crowd member offsets relative to player
-    this.gates = [];                // [{ z, sideL:{val,kind}, sideR:{val,kind} }]
-    this.enemyGroups = [];          // [{ z, count, scattered: [{x,z}], engaging: bool }]
-    this.pickups = [];              // [{ x, z, kind }]
-    this.bridgeMarks = [];          // for centerline animation
-    this.floatingTexts = [];        // [{ screenX, screenY, txt, color, life, vy }]
+    this.crewCount = 1;
+    this.crew = [{ ox: 0, oz: 0, jitterT: 0, fireCd: 0 }];
+    this.bullets = [];
+    this.gates = [];
+    this.enemyGroups = [];
+    this.boss = null;
+    this.bossesDefeated = 0;
+    this.nextBossAt = 500;
+    this.pickups = [];
+    this.floatingTexts = [];
     this.particles = [];
+    this.rainDrops = [];
+
+    this.shieldT = 0;
+    this.magnetT = 0;
+    this.firing = false;
+
     this.spawnZ = SPAWN_Z;
     this.distance = 0;
     this.coins = 0;
     this.kills = 0;
     this.score = 0;
     this.speed = BASE_SPEED;
-    this.gateCd = 4;                // seconds until next gate
-    this.enemyCd = 6;
+    this.gateCd = 4;
+    this.enemyCd = 7;
     this.coinCd = 1.5;
     this.dead = false;
     this.tFrame = 0;
+    this.biome = BIOMES[0];
+    this._lastThunderT = 0;
     if (!initial) this._emit();
   }
 
-  // ---- Input --------------------------------------------------------------
+  // ---- Input ----
   _onKey(down, e) {
     const k = e.key.toLowerCase();
     if (down) this.keys.add(k); else this.keys.delete(k);
     if (down && (k === 'p' || k === 'escape')) this.togglePause();
+    if (down && k === 'm') this.toggleMute();
+    // Fire on Space
+    if (k === ' ' || k === 'spacebar') {
+      e.preventDefault();
+      this.firing = down;
+    }
   }
-
   _evtX(e) {
     if (e.touches && e.touches[0]) return e.touches[0].clientX;
     if (e.changedTouches && e.changedTouches[0]) return e.changedTouches[0].clientX;
@@ -132,19 +252,22 @@ export class CrowdRunner {
     this.dragging = true;
     this.dragStartX = this._evtX(e);
     this.dragStartPlayerX = this.player.targetX;
+    // Pressing also triggers fire (mobile-friendly)
+    this.firing = true;
   }
   _pointerMove(e) {
     if (!this.dragging) return;
     e.preventDefault?.();
     const dx = this._evtX(e) - this.dragStartX;
     const w = this.canvas.getBoundingClientRect().width;
-    // sensitivity: full road width across ~60% of screen width
     const delta = (dx / (w * 0.32));
     this.player.targetX = clamp(this.dragStartPlayerX + delta, -ROAD_HALF, ROAD_HALF);
   }
-  _pointerUp() { this.dragging = false; }
+  _pointerUp() { this.dragging = false; this.firing = false; }
 
-  // ---- Resize -------------------------------------------------------------
+  // Public method for an on-screen FIRE button (mouse/touch toggleable hold-to-fire)
+  setFiring(on) { this.firing = !!on && !this.dead && !this.paused; }
+
   _resize() {
     const rect = this.canvas.getBoundingClientRect();
     this.canvas.width = Math.floor(rect.width * this.dpr);
@@ -158,21 +281,19 @@ export class CrowdRunner {
     }
   }
 
-  // ---- Projection ---------------------------------------------------------
+  // ---- Projection ----
   _project(x, z) {
-    // perspective: depth shrinks as z grows
     const depth = 1 / (1 + Math.max(0, z) * 0.055);
-    const W = this.world.W, H = this.world.H;
+    const W = this.world.W;
     const horizon = this.world.horizonY;
     const ground = this.world.groundY;
     const screenY = horizon + (ground - horizon) * depth;
-    // road half-width on screen
-    const roadW = W * 0.45 * depth + W * 0.05; // taper but keep min width
+    const roadW = W * 0.45 * depth + W * 0.05;
     const screenX = W / 2 + x * roadW;
     return { x: screenX, y: screenY, scale: depth, roadW };
   }
 
-  // ---- Main loop ----------------------------------------------------------
+  // ---- Main loop ----
   _loop(t) {
     if (!this.running || this.paused) return;
     const dt = Math.min(0.05, (t - this.lastTime) / 1000);
@@ -184,43 +305,83 @@ export class CrowdRunner {
   }
 
   _update(dt) {
-    // Difficulty scales with distance
+    // Biome rotation every 350m
+    const biomeIdx = Math.floor(this.distance / 350) % BIOMES.length;
+    this.biome = BIOMES[biomeIdx];
+
+    // Movement
     this.speed = Math.min(MAX_SPEED, BASE_SPEED + this.distance / 80);
     this.distance += this.speed * dt;
 
-    // Keyboard fallback for lateral movement
+    // Power-up timers
+    if (this.shieldT > 0) this.shieldT -= dt;
+    if (this.magnetT > 0) this.magnetT -= dt;
+
+    // Keyboard fallback
     let kbDir = 0;
     if (this.keys.has('arrowleft') || this.keys.has('a')) kbDir -= 1;
     if (this.keys.has('arrowright') || this.keys.has('d')) kbDir += 1;
     if (kbDir !== 0) this.player.targetX = clamp(this.player.targetX + kbDir * dt * 1.6, -ROAD_HALF, ROAD_HALF);
-
-    // Ease player x toward target
     this.player.x += (this.player.targetX - this.player.x) * Math.min(1, dt * 14);
 
-    // Move world toward camera (decrease z)
-    const dz = this.speed * dt;
+    // Move world toward camera (only if no active boss)
+    const dz = this.boss && this.boss.locked ? 0 : this.speed * dt;
     for (const g of this.gates) g.z -= dz;
-    for (const eg of this.enemyGroups) eg.z -= dz;
+    for (const eg of this.enemyGroups) {
+      eg.z -= dz;
+      // Skeletons also charge forward on their own (run at the player)
+      if (eg.chargeSpeed && !eg.resolved) {
+        eg.z -= eg.chargeSpeed * dt;
+        // Slight lateral drift toward player
+        for (const sc of eg.scattered) {
+          const dir = Math.sign(this.player.x - sc.ox) || 0;
+          sc.ox += dir * dt * 0.18;
+          // foot animation jitter
+          sc.bobT = (sc.bobT || 0) + dt * 8;
+        }
+      }
+    }
     for (const p of this.pickups) p.z -= dz;
+    if (this.boss) this.boss.z = Math.max(this.boss.targetZ, this.boss.z - dz);
 
-    // Spawns
-    this.gateCd -= dt;
-    if (this.gateCd <= 0) {
-      this._spawnGate();
-      this.gateCd = rand(2.6, 4.0) - Math.min(1.4, this.distance / 500);
-    }
-    this.enemyCd -= dt;
-    if (this.enemyCd <= 0) {
-      this._spawnEnemyGroup();
-      this.enemyCd = rand(5.5, 8.5) - Math.min(2.5, this.distance / 400);
-    }
-    this.coinCd -= dt;
-    if (this.coinCd <= 0) {
-      this._spawnCoinCluster();
-      this.coinCd = rand(1.2, 2.4);
+    // Spawns (paused if boss locked)
+    if (!(this.boss && this.boss.locked)) {
+      this.gateCd -= dt;
+      if (this.gateCd <= 0) {
+        this._spawnGate();
+        this.gateCd = rand(2.6, 4.0) - Math.min(1.4, this.distance / 500);
+      }
+      this.enemyCd -= dt;
+      if (this.enemyCd <= 0) {
+        this._spawnEnemyGroup();
+        this.enemyCd = rand(5.5, 8.5) - Math.min(2.5, this.distance / 400);
+      }
+      this.coinCd -= dt;
+      if (this.coinCd <= 0) {
+        this._spawnCoinCluster();
+        this.coinCd = rand(1.2, 2.4);
+      }
     }
 
-    // Gate interaction (when gate passes player z)
+    // Spawn boss every 500m
+    if (!this.boss && this.distance >= this.nextBossAt) {
+      this._spawnBoss();
+    }
+
+    // Lock boss into view when it gets close
+    if (this.boss && !this.boss.locked && this.boss.z <= 14) {
+      this.boss.locked = true;
+      this.boss.targetZ = 12;
+      this.sfx.thunder();
+    }
+
+    // Crew auto-fire
+    this._updateCrewFire(dt);
+
+    // Update bullets
+    this._updateBullets(dt);
+
+    // Gate interaction
     for (const g of this.gates) {
       if (!g.applied && g.z <= PLAYER_Z + 0.6 && g.z >= PLAYER_Z - 0.6) {
         const side = this.player.x < 0 ? g.left : g.right;
@@ -230,7 +391,7 @@ export class CrowdRunner {
     }
     this.gates = this.gates.filter(g => g.z > -3 && !g.dead);
 
-    // Enemy collision (when they reach player z)
+    // Enemy collision
     for (const eg of this.enemyGroups) {
       if (eg.z <= PLAYER_Z + 1.0 && !eg.resolved) {
         this._battle(eg);
@@ -239,13 +400,25 @@ export class CrowdRunner {
     }
     this.enemyGroups = this.enemyGroups.filter(eg => eg.z > -3 && !eg.dead);
 
-    // Pickups
+    // Boss collision (if not yet dead, hitting player = instant wipe)
+    if (this.boss && !this.boss.dying && this.boss.z <= PLAYER_Z + 2) {
+      if (!this.shieldT > 0 && !this.shieldT) {
+        // shouldn't happen normally — boss should die first
+        this._setCrewCount(0);
+      }
+    }
+
+    // Pickups (with magnet)
     for (const p of this.pickups) {
       if (p.taken) continue;
+      if (this.magnetT > 0 && p.z < 8 && p.z > -1) {
+        // pull toward player
+        p.x += (this.player.x - p.x) * Math.min(1, dt * 6);
+      }
       if (p.z <= PLAYER_Z + 0.5 && p.z >= PLAYER_Z - 0.5) {
-        // check lateral proximity to player or any crew member
         const dx = Math.abs(p.x - this.player.x);
-        if (dx < 0.18) {
+        const radius = this.magnetT > 0 ? 0.9 : 0.18;
+        if (dx < radius) {
           p.taken = true;
           this._collectCoin(p);
         }
@@ -253,8 +426,8 @@ export class CrowdRunner {
     }
     this.pickups = this.pickups.filter(p => p.z > -3 && !p.taken);
 
-    // Crew jitter / formation
-    this._updateCrew(dt);
+    // Crew jitter
+    for (const c of this.crew) c.jitterT += dt * 6;
 
     // Floating texts
     for (const f of this.floatingTexts) {
@@ -273,50 +446,135 @@ export class CrowdRunner {
     }
     this.particles = this.particles.filter(p => p.life > 0);
 
+    // Rain
+    if (this.biome.rain) this._updateRain(dt);
+    else this.rainDrops.length = 0;
+
+    // Thunder occasionally during storm
+    if (this.biome.rain) {
+      this._lastThunderT -= dt;
+      if (this._lastThunderT <= 0) {
+        this._lastThunderT = rand(6, 14);
+        if (Math.random() < 0.6) { this.sfx.thunder(); this._screenShake(0.2); }
+      }
+    }
+
     // Score
-    this.score = Math.floor(this.distance * 2) + this.kills * 10 + this.coins * 5 + this.crewCount * 15;
+    this.score = Math.floor(this.distance * 2) + this.kills * 10 + this.coins * 5 + this.crewCount * 15 + this.bossesDefeated * 500;
 
     if (this._screenShakeT > 0) this._screenShakeT -= dt;
 
     if (this.tFrame % 4 === 0) this._emit();
   }
 
-  // ---- Crew helpers -------------------------------------------------------
+  // ---- Crew ----
   _setCrewCount(n) {
     n = Math.max(0, Math.floor(n));
     while (this.crew.length < n) {
-      // add new crewmate with random offset
       const r = Math.sqrt(Math.random()) * 0.45;
       const a = Math.random() * Math.PI * 2;
-      this.crew.push({ ox: Math.cos(a) * r, oz: Math.abs(Math.sin(a)) * r + 0.05, jitterT: Math.random() * Math.PI * 2 });
+      this.crew.push({
+        ox: Math.cos(a) * r,
+        oz: Math.abs(Math.sin(a)) * r + 0.05,
+        jitterT: Math.random() * Math.PI * 2,
+        fireCd: Math.random() * 0.4,
+      });
     }
     while (this.crew.length > n) this.crew.pop();
     this.crewCount = n;
     if (n <= 0 && !this.dead) this._die();
   }
 
-  _updateCrew(dt) {
+  _updateCrewFire(dt) {
+    // Manual fire only — fires while `this.firing` is true (pointer held or Space key)
+    if (!this.firing) return;
+    const playerX = this.player.x;
+    let shotsThisTick = 0;
     for (const c of this.crew) {
-      c.jitterT += dt * 6;
+      c.fireCd -= dt;
+      if (c.fireCd <= 0 && shotsThisTick < 4) {
+        c.fireCd = rand(0.32, 0.55);
+        const cx = playerX + c.ox;
+        const cz = c.oz;
+        this.bullets.push({ x: cx, z: cz, vz: 32, life: 2.5 });
+        shotsThisTick++;
+      }
     }
+    if (shotsThisTick > 0) this.sfx.shoot();
   }
 
-  // ---- Spawners -----------------------------------------------------------
+  _updateBullets(dt) {
+    for (const b of this.bullets) {
+      b.z += b.vz * dt;
+      b.life -= dt;
+    }
+    // bullet vs boss
+    if (this.boss && !this.boss.dying) {
+      for (const b of this.bullets) {
+        if (b.dead) continue;
+        if (b.z >= this.boss.z - 1 && b.z <= this.boss.z + 3 && Math.abs(b.x - this.boss.x) < 0.5) {
+          this.boss.hp -= 1;
+          this.boss.flash = 0.1;
+          b.dead = true;
+          const proj = this._project(this.boss.x, this.boss.z);
+          this._addBurst(proj.x, proj.y - 70 * proj.scale, '#7be0ff', 4);
+          this.sfx.bossHit();
+          if (this.boss.hp <= 0) this._killBoss();
+        }
+      }
+    }
+    // bullet vs enemy groups
+    for (const b of this.bullets) {
+      if (b.dead) continue;
+      for (const eg of this.enemyGroups) {
+        if (eg.dead) continue;
+        if (b.z >= eg.z - 0.8 && b.z <= eg.z + 0.8 && Math.abs(b.x) < 0.85 && eg.count > 0) {
+          // hit closest scattered enemy
+          let hit = false;
+          for (let i = 0; i < Math.min(eg.count, eg.scattered.length); i++) {
+            const sc = eg.scattered[i];
+            if (Math.abs(b.x - sc.ox) < 0.18) {
+              // remove this enemy
+              eg.scattered.splice(i, 1);
+              eg.count -= 1;
+              this.kills += 1;
+              hit = true;
+              b.dead = true;
+              const proj = this._project(sc.ox, eg.z + sc.oz);
+              this._addBurst(proj.x, proj.y - 30 * proj.scale, '#f4e8c1', 8);
+              if (eg.count <= 0) eg.dead = true;
+              break;
+            }
+          }
+          if (hit) break;
+        }
+      }
+    }
+    this.bullets = this.bullets.filter(b => !b.dead && b.life > 0 && b.z < FAR_Z + 5);
+  }
+
+  // ---- Spawners ----
   _spawnGate() {
-    // Two gates side by side. Each gate's value is +n or -n. Bias toward one positive.
     const positive = (val) => ({ val, kind: 'add' });
     const negative = (val) => ({ val: -val, kind: 'sub' });
-    const lPos = Math.random() < 0.5;
     const baseAdd = 4 + (Math.random() * 6 | 0);
     const baseSub = 3 + (Math.random() * 5 | 0);
-    const left = lPos ? positive(baseAdd) : negative(baseSub);
-    const right = lPos ? negative(baseSub) : positive(baseAdd);
-    // Some gates instead are two positives or two negatives for variety
+    const lPos = Math.random() < 0.5;
+    let left = lPos ? positive(baseAdd) : negative(baseSub);
+    let right = lPos ? negative(baseSub) : positive(baseAdd);
     const r = Math.random();
-    let l = left, ri = right;
-    if (r > 0.85) { l = positive(2 + (Math.random()*4|0)); ri = positive(2 + (Math.random()*4|0)); }
-    else if (r > 0.78) { l = negative(2 + (Math.random()*3|0)); ri = negative(2 + (Math.random()*3|0)); }
-    this.gates.push({ z: this.spawnZ, left: l, right: ri, applied: false });
+    if (r > 0.9) {
+      // power-up gate
+      const choices = ['shield', 'magnet', 'mult'];
+      const pType = choices[Math.random() * choices.length | 0];
+      const pSide = { kind: pType, val: pType === 'mult' ? 2 : 5 };
+      if (Math.random() < 0.5) left = pSide; else right = pSide;
+    } else if (r > 0.84) {
+      left = positive(2 + (Math.random()*4|0)); right = positive(2 + (Math.random()*4|0));
+    } else if (r > 0.78) {
+      left = negative(2 + (Math.random()*3|0)); right = negative(2 + (Math.random()*3|0));
+    }
+    this.gates.push({ z: this.spawnZ, left, right, applied: false });
   }
 
   _spawnEnemyGroup() {
@@ -325,35 +583,108 @@ export class CrowdRunner {
     for (let i = 0; i < n; i++) {
       scattered.push({ ox: rand(-0.65, 0.65), oz: rand(-0.4, 0.6) });
     }
-    this.enemyGroups.push({ z: this.spawnZ + 5, count: n, scattered, resolved: false });
+    // Skeletons charge toward the player — independent speed on top of world scroll
+    this.enemyGroups.push({
+      z: this.spawnZ + 5,
+      count: n,
+      scattered,
+      resolved: false,
+      chargeSpeed: rand(6, 10) + this.distance / 200,
+    });
   }
 
   _spawnCoinCluster() {
-    const lane = (Math.random() * 3 | 0) - 1; // -1, 0, 1
+    const lane = (Math.random() * 3 | 0) - 1;
     const x = lane * 0.6 + rand(-0.05, 0.05);
     for (let i = 0; i < 5; i++) {
       this.pickups.push({ x, z: this.spawnZ + i * 1.4, kind: 'coin', taken: false });
     }
   }
 
-  // ---- Events -------------------------------------------------------------
+  _spawnBoss() {
+    const tier = this.bossesDefeated;
+    const hp = 30 + tier * 25;
+    this.boss = {
+      x: 0, z: this.spawnZ + 10, targetZ: 12,
+      hp, maxHp: hp, locked: false, dying: false, dyingT: 0,
+      flash: 0, tier,
+    };
+    // clear other enemies/pickups ahead
+    this.enemyGroups = this.enemyGroups.filter(eg => eg.z < this.boss.z - 4);
+  }
+
+  _killBoss() {
+    if (!this.boss || this.boss.dying) return;
+    this.boss.dying = true;
+    this.boss.dyingT = 0.8;
+    this.bossesDefeated += 1;
+    this.nextBossAt += 500;
+    this.score += 500;
+    this.sfx.bossDie();
+    this._screenShake(0.8);
+    const proj = this._project(this.boss.x, this.boss.z);
+    this._addBurst(proj.x, proj.y - 100 * proj.scale, '#f6c860', 60);
+    this._addBurst(proj.x, proj.y - 100 * proj.scale, '#ff7a2a', 40);
+    this._floatTextAt(proj.x, proj.y - 160 * proj.scale, '+500', '#f6c860', 1.8);
+    // schedule removal
+    setTimeout(() => { if (this.boss) this.boss = null; }, 800);
+  }
+
+  // ---- Events ----
   _applyGate(side, gate) {
-    const before = this.crewCount;
-    const after = Math.max(0, before + side.val);
-    this._setCrewCount(after);
-    // Floating text near the gate
-    const proj = this._project(this.player.x, 0.5);
-    const color = side.val > 0 ? '#5ec8ff' : '#ff5e6c';
-    this._floatTextAt(proj.x, proj.y - 80, `${side.val > 0 ? '+' : ''}${side.val}`, color, 1.4);
-    this._addBurst(proj.x, proj.y - 30, color, 22);
-    this._screenShake(0.18);
-    // also fire some confetti on positive
-    if (side.val > 0) this._addBurst(proj.x, proj.y - 60, '#f6c860', 18);
-    if (after === 0) this._die();
+    if (side.kind === 'add' || side.kind === 'sub') {
+      const before = this.crewCount;
+      const after = Math.max(0, before + side.val);
+      this._setCrewCount(after);
+      const proj = this._project(this.player.x, 0.5);
+      const color = side.val > 0 ? '#5ec8ff' : '#ff5e6c';
+      this._floatTextAt(proj.x, proj.y - 80, `${side.val > 0 ? '+' : ''}${side.val}`, color, 1.4);
+      this._addBurst(proj.x, proj.y - 30, color, 22);
+      this._screenShake(0.18);
+      if (side.val > 0) { this._addBurst(proj.x, proj.y - 60, '#f6c860', 18); this.sfx.gatePos(); }
+      else {
+        if (this.shieldT > 0) {
+          // shielded — refund the loss
+          this._setCrewCount(before);
+          this._floatTextAt(proj.x, proj.y - 100, 'BLOCKED', '#7be0ff', 1.2);
+        } else {
+          this.sfx.gateNeg();
+        }
+      }
+      if (this.crewCount === 0) this._die();
+    } else {
+      // power-up
+      const proj = this._project(this.player.x, 0.5);
+      if (side.kind === 'shield') {
+        this.shieldT = 6;
+        this._floatTextAt(proj.x, proj.y - 80, 'SHIELD', '#7be0ff', 1.5);
+        this._addBurst(proj.x, proj.y - 30, '#7be0ff', 30);
+      } else if (side.kind === 'magnet') {
+        this.magnetT = 6;
+        this._floatTextAt(proj.x, proj.y - 80, 'MAGNET', '#f6c860', 1.5);
+        this._addBurst(proj.x, proj.y - 30, '#f6c860', 30);
+      } else if (side.kind === 'mult') {
+        const before = this.crewCount;
+        this._setCrewCount(before * 2);
+        this._floatTextAt(proj.x, proj.y - 80, '×2 CREW', '#bdf67a', 1.6);
+        this._addBurst(proj.x, proj.y - 30, '#bdf67a', 40);
+      }
+      this.sfx.powerup();
+      this._screenShake(0.22);
+    }
   }
 
   _battle(eg) {
-    // simultaneous wipe: subtract min(crew, enemies) from both
+    if (this.shieldT > 0) {
+      // shield wipes the enemy group
+      this.kills += eg.count;
+      eg.count = 0; eg.dead = true;
+      const proj = this._project(this.player.x, 0.5);
+      this._floatTextAt(proj.x, proj.y - 100, 'BLOCKED', '#7be0ff', 1.2);
+      this._addBurst(proj.x, proj.y - 50, '#7be0ff', 28);
+      this.sfx.bossHit();
+      return;
+    }
     const crewN = this.crewCount;
     const eN = eg.count;
     const lost = Math.min(crewN, eN);
@@ -367,6 +698,7 @@ export class CrowdRunner {
     this._floatTextAt(proj.x, proj.y - 100, `-${lost}`, '#ff5e6c', 1.2);
     this._addBurst(proj.x, proj.y - 60, '#ff7a2a', 32);
     this._screenShake(0.35);
+    this.sfx.gateNeg();
     if (newCrew <= 0) this._die();
   }
 
@@ -374,6 +706,7 @@ export class CrowdRunner {
     this.coins += 1;
     const proj = this._project(p.x, p.z);
     this._addBurst(proj.x, proj.y, '#f6c860', 8);
+    this.sfx.coin();
   }
 
   _die() {
@@ -381,10 +714,11 @@ export class CrowdRunner {
     this.dead = true;
     this.running = false;
     this._screenShake(0.6);
+    this.sfx.death();
     this._emit();
   }
 
-  // ---- Helpers ------------------------------------------------------------
+  // ---- Helpers ----
   _floatTextAt(x, y, txt, color, life = 1.0) {
     this.floatingTexts.push({ screenX: x, screenY: y, txt, color, life, vy: -110 });
   }
@@ -393,13 +727,30 @@ export class CrowdRunner {
       const a = Math.random() * Math.PI * 2;
       const s = rand(80, 240);
       this.particles.push({
-        x, y,
-        vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80,
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80,
         life: rand(0.4, 0.9), color, size: rand(2, 5),
       });
     }
   }
   _screenShake(s) { this._screenShakeT = Math.max(this._screenShakeT, s); }
+
+  _updateRain(dt) {
+    if (this.rainDrops.length < 80) {
+      for (let i = this.rainDrops.length; i < 80; i++) {
+        this.rainDrops.push({
+          x: Math.random() * this.world.W,
+          y: Math.random() * this.world.H,
+          vy: rand(800, 1200),
+          len: rand(10, 18),
+        });
+      }
+    }
+    for (const r of this.rainDrops) {
+      r.y += r.vy * dt;
+      r.x -= 80 * dt;
+      if (r.y > this.world.H) { r.y = -20; r.x = Math.random() * this.world.W; }
+    }
+  }
 
   _emit() {
     this.onState({
@@ -409,19 +760,26 @@ export class CrowdRunner {
       coins: this.coins,
       kills: this.kills,
       speed: Math.round(this.speed * 10) / 10,
+      shieldT: Math.max(0, +this.shieldT.toFixed(1)),
+      magnetT: Math.max(0, +this.magnetT.toFixed(1)),
+      boss: this.boss ? { hp: this.boss.hp, max: this.boss.maxHp, tier: this.boss.tier } : null,
+      bossesDefeated: this.bossesDefeated,
+      biome: this.biome.id,
+      muted: this.sfx.muted,
+      firing: this.firing,
       dead: this.dead,
       paused: this.paused,
       running: this.running,
     });
   }
 
-  // ---- Rendering ----------------------------------------------------------
+  // ---- Rendering ----
   _render() {
     const ctx = this.ctx;
     const W = this.world.W, H = this.world.H;
     const horizon = this.world.horizonY;
+    const b = this.biome;
 
-    // Camera shake
     let sx = 0, sy = 0;
     if (this._screenShakeT > 0) {
       const m = Math.min(12, this._screenShakeT * 30);
@@ -432,31 +790,43 @@ export class CrowdRunner {
 
     // Sky
     const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, '#0b2440');
-    sky.addColorStop(0.6, '#3a3a5e');
-    sky.addColorStop(1, '#d57a3a');
+    sky.addColorStop(0, b.sky[0]);
+    sky.addColorStop(0.6, b.sky[1]);
+    sky.addColorStop(1, b.sky[2]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, horizon);
 
-    // Sun
-    const sunY = horizon - 18;
-    const sg = ctx.createRadialGradient(W*0.62, sunY, 4, W*0.62, sunY, 140);
-    sg.addColorStop(0, 'rgba(255,225,150,1)');
-    sg.addColorStop(0.5, 'rgba(255,140,80,0.45)');
-    sg.addColorStop(1, 'rgba(255,80,40,0)');
-    ctx.fillStyle = sg;
-    ctx.fillRect(W*0.62 - 140, sunY - 140, 280, 280);
-    ctx.fillStyle = '#ffe39a';
-    ctx.beginPath(); ctx.arc(W*0.62, sunY, 38, 0, Math.PI*2); ctx.fill();
+    // Stars (night)
+    if (b.stars) {
+      ctx.fillStyle = '#e8ecff';
+      for (let i = 0; i < 60; i++) {
+        const sx2 = ((i * 91 + this.tFrame * 0.05) % W);
+        const sy2 = ((i * 37) % (horizon * 0.85)) + 4;
+        const tw = 0.5 + 0.5 * Math.sin(this.tFrame * 0.05 + i);
+        ctx.globalAlpha = tw;
+        ctx.fillRect(sx2, sy2, 1.5, 1.5);
+      }
+      ctx.globalAlpha = 1;
+    }
 
-    // Water (everything below horizon outside the road)
+    // Sun/Moon
+    const sunX = W * b.sun.x, sunY = horizon - 18;
+    const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 140);
+    sg.addColorStop(0, b.sun.halo[0]);
+    sg.addColorStop(0.5, b.sun.halo[1]);
+    sg.addColorStop(1, b.sun.halo[2]);
+    ctx.fillStyle = sg;
+    ctx.fillRect(sunX - 140, sunY - 140, 280, 280);
+    ctx.fillStyle = b.sun.color;
+    ctx.beginPath(); ctx.arc(sunX, sunY, 38, 0, Math.PI * 2); ctx.fill();
+
+    // Water
     const water = ctx.createLinearGradient(0, horizon, 0, H);
-    water.addColorStop(0, '#1a3a5a');
-    water.addColorStop(1, '#06121f');
+    water.addColorStop(0, b.water[0]);
+    water.addColorStop(1, b.water[1]);
     ctx.fillStyle = water;
     ctx.fillRect(0, horizon, W, H - horizon);
-    // sparkle lines
-    ctx.strokeStyle = 'rgba(246,200,96,0.25)';
+    ctx.strokeStyle = b.id === 'night' ? 'rgba(142,180,255,0.25)' : (b.id === 'storm' ? 'rgba(207,214,220,0.2)' : 'rgba(246,200,96,0.25)');
     ctx.lineWidth = 1;
     for (let i = 0; i < 14; i++) {
       const y = horizon + 8 + i * 14;
@@ -469,16 +839,19 @@ export class CrowdRunner {
       ctx.stroke();
     }
 
-    // Bridge (the road)
+    // Bridge
     this._drawBridge(ctx);
 
-    // Build draw list with depth sorting (far -> near)
+    // Build draw list (depth sort)
     const drawables = [];
     for (const p of this.pickups) drawables.push({ z: p.z, fn: () => this._drawCoin(ctx, p) });
     for (const g of this.gates) drawables.push({ z: g.z, fn: () => this._drawGate(ctx, g) });
     for (const eg of this.enemyGroups) drawables.push({ z: eg.z, fn: () => this._drawEnemyGroup(ctx, eg) });
+    if (this.boss) drawables.push({ z: this.boss.z, fn: () => this._drawBoss(ctx, this.boss) });
     drawables.push({ z: PLAYER_Z, fn: () => this._drawCrew(ctx) });
-    drawables.sort((a, b) => b.z - a.z);
+    // bullets drawn after crew but with their depth
+    for (const bu of this.bullets) drawables.push({ z: bu.z, fn: () => this._drawBullet(ctx, bu) });
+    drawables.sort((a, b2) => b2.z - a.z);
     for (const d of drawables) d.fn();
 
     // Particles (foreground)
@@ -489,7 +862,34 @@ export class CrowdRunner {
     }
     ctx.globalAlpha = 1;
 
-    // Floating big numbers (in screen space)
+    // Rain overlay
+    if (b.rain) {
+      ctx.strokeStyle = 'rgba(180,200,220,0.45)';
+      ctx.lineWidth = 1.2;
+      for (const r of this.rainDrops) {
+        ctx.beginPath();
+        ctx.moveTo(r.x, r.y);
+        ctx.lineTo(r.x - 6, r.y + r.len);
+        ctx.stroke();
+      }
+    }
+
+    // Shield aura around player
+    if (this.shieldT > 0) {
+      const proj = this._project(this.player.x, 0.2);
+      const r = 60 + Math.sin(this.tFrame * 0.3) * 6;
+      const g = ctx.createRadialGradient(proj.x, proj.y - 30, 4, proj.x, proj.y - 30, r);
+      g.addColorStop(0, 'rgba(123,224,255,0)');
+      g.addColorStop(0.7, 'rgba(123,224,255,0.18)');
+      g.addColorStop(1, 'rgba(123,224,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(proj.x, proj.y - 30, r, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'rgba(123,224,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Floating texts
     for (const f of this.floatingTexts) {
       ctx.globalAlpha = clamp(f.life, 0, 1);
       ctx.font = '900 56px "Cinzel", serif';
@@ -514,20 +914,17 @@ export class CrowdRunner {
   }
 
   _drawBridge(ctx) {
-    const W = this.world.W, H = this.world.H;
+    const b = this.biome;
     const horizon = this.world.horizonY;
     const ground = this.world.groundY;
-
-    // Bridge surface (trapezoid from horizon to ground)
     const farL = this._project(-ROAD_HALF, FAR_Z);
     const farR = this._project(ROAD_HALF, FAR_Z);
     const nearL = this._project(-ROAD_HALF, 0);
     const nearR = this._project(ROAD_HALF, 0);
 
-    // road body
     const roadGrad = ctx.createLinearGradient(0, horizon, 0, ground);
-    roadGrad.addColorStop(0, '#6b4423');
-    roadGrad.addColorStop(1, '#8a5a1c');
+    roadGrad.addColorStop(0, b.plank[0]);
+    roadGrad.addColorStop(1, b.plank[1]);
     ctx.fillStyle = roadGrad;
     ctx.beginPath();
     ctx.moveTo(farL.x, farL.y);
@@ -537,8 +934,7 @@ export class CrowdRunner {
     ctx.closePath();
     ctx.fill();
 
-    // plank stripes — animated lines crossing the road
-    ctx.strokeStyle = 'rgba(40,20,10,0.55)';
+    ctx.strokeStyle = 'rgba(20,10,5,0.55)';
     ctx.lineWidth = 1.5;
     const plankSpacing = 2.0;
     const phase = this.distance % plankSpacing;
@@ -546,29 +942,23 @@ export class CrowdRunner {
       const zz = z - phase;
       if (zz < 0) continue;
       const a = this._project(-ROAD_HALF, zz);
-      const b = this._project(ROAD_HALF, zz);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
+      const c = this._project(ROAD_HALF, zz);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
     }
 
-    // Side rails (red support cables)
-    this._drawRail(ctx, -ROAD_HALF, '#c43b2a');
-    this._drawRail(ctx, ROAD_HALF, '#c43b2a');
+    this._drawRail(ctx, -ROAD_HALF, b.rail);
+    this._drawRail(ctx, ROAD_HALF, b.rail);
 
-    // Vertical support posts at intervals (animated forward)
     const postSpacing = 8;
     const postPhase = this.distance % postSpacing;
     for (let z = FAR_Z; z >= 0; z -= postSpacing) {
       const zz = z - postPhase;
       if (zz < 0.5) continue;
-      this._drawPost(ctx, -ROAD_HALF, zz);
-      this._drawPost(ctx, ROAD_HALF, zz);
+      this._drawPost(ctx, -ROAD_HALF, zz, b.rail);
+      this._drawPost(ctx, ROAD_HALF, zz, b.rail);
     }
 
-    // Center dashed line
-    ctx.strokeStyle = 'rgba(246,200,96,0.6)';
+    ctx.strokeStyle = b.id === 'night' ? 'rgba(142,180,255,0.6)' : 'rgba(246,200,96,0.6)';
     ctx.lineWidth = 2;
     const dashSp = 1.4;
     const dashPhase = this.distance % (dashSp * 2);
@@ -576,16 +966,14 @@ export class CrowdRunner {
       const zz = z - dashPhase;
       if (zz < 0) continue;
       const a = this._project(0, zz);
-      const b = this._project(0, zz + dashSp);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      const c = this._project(0, zz + dashSp);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
     }
   }
 
   _drawRail(ctx, side, color) {
-    // a vertical "wall" along the side of the road
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
-    // top edge
     const segments = 24;
     ctx.beginPath();
     for (let i = 0; i <= segments; i++) {
@@ -595,7 +983,6 @@ export class CrowdRunner {
       if (i === 0) ctx.moveTo(p.x, yTop); else ctx.lineTo(p.x, yTop);
     }
     ctx.stroke();
-    // bottom edge
     ctx.beginPath();
     for (let i = 0; i <= segments; i++) {
       const z = (i / segments) * FAR_Z;
@@ -605,14 +992,13 @@ export class CrowdRunner {
     ctx.stroke();
   }
 
-  _drawPost(ctx, side, z) {
+  _drawPost(ctx, side, z, color) {
     const p = this._project(side, z);
     const h = 60 * p.scale + 8;
-    ctx.fillStyle = '#c43b2a';
+    ctx.fillStyle = color;
     ctx.fillRect(p.x - 2 * p.scale - 1, p.y - h, 4 * p.scale + 2, h);
-    // suspension cable (decorative arc)
     if (z > 4) {
-      ctx.strokeStyle = 'rgba(196,59,42,0.6)';
+      ctx.strokeStyle = color + '99';
       ctx.lineWidth = 1;
       const p2 = this._project(side, z + 8);
       ctx.beginPath();
@@ -629,17 +1015,12 @@ export class CrowdRunner {
     const midProj = this._project(0, g.z);
     const gateH = 130 * lProj.scale;
     const postW = 12 * lProj.scale + 2;
-    // left half panel
     this._drawGatePanel(ctx, lProj, midProj, gateH, g.left);
-    // right half panel
     this._drawGatePanel(ctx, midProj, rProj, gateH, g.right);
-
-    // posts
     ctx.fillStyle = '#1a2a40';
     ctx.fillRect(lProj.x - postW/2, lProj.y - gateH, postW, gateH);
     ctx.fillRect(rProj.x - postW/2, rProj.y - gateH, postW, gateH);
     ctx.fillRect(midProj.x - postW/2, midProj.y - gateH, postW, gateH);
-    // post caps
     ctx.fillStyle = '#5ec8ff';
     ctx.fillRect(lProj.x - postW/2, lProj.y - gateH, postW, 6);
     ctx.fillRect(rProj.x - postW/2, rProj.y - gateH, postW, 6);
@@ -650,23 +1031,18 @@ export class CrowdRunner {
     const x1 = leftProj.x, x2 = rightProj.x;
     const y1 = leftProj.y - gateH;
     const y2 = leftProj.y;
-    // panel — translucent colored
-    const isAdd = side.kind === 'add';
+    let gradTop, gradBot, textColor = '#fff', label = '';
+    if (side.kind === 'add') { gradTop = 'rgba(94,200,255,0.85)'; gradBot = 'rgba(40,130,200,0.55)'; label = `+${side.val}`; }
+    else if (side.kind === 'sub') { gradTop = 'rgba(255,94,108,0.85)'; gradBot = 'rgba(200,40,60,0.55)'; label = `${side.val}`; }
+    else if (side.kind === 'shield') { gradTop = 'rgba(123,224,255,0.9)'; gradBot = 'rgba(40,160,200,0.55)'; label = '🛡'; textColor = '#fff'; }
+    else if (side.kind === 'magnet') { gradTop = 'rgba(246,200,96,0.9)'; gradBot = 'rgba(180,120,30,0.55)'; label = '✦'; }
+    else if (side.kind === 'mult') { gradTop = 'rgba(189,246,122,0.9)'; gradBot = 'rgba(80,160,60,0.55)'; label = '×2'; }
     const grad = ctx.createLinearGradient(0, y1, 0, y2);
-    if (isAdd) {
-      grad.addColorStop(0, 'rgba(94,200,255,0.85)');
-      grad.addColorStop(1, 'rgba(40,130,200,0.55)');
-    } else {
-      grad.addColorStop(0, 'rgba(255,94,108,0.85)');
-      grad.addColorStop(1, 'rgba(200,40,60,0.55)');
-    }
+    grad.addColorStop(0, gradTop); grad.addColorStop(1, gradBot);
     ctx.fillStyle = grad;
     ctx.fillRect(x1, y1, x2 - x1, gateH);
-    // top trim
-    ctx.fillStyle = isAdd ? '#cfeeff' : '#ffd2d6';
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.fillRect(x1, y1, x2 - x1, 5);
-    // big text
-    const txt = `${side.val > 0 ? '+' : ''}${side.val}`;
     const fontSize = Math.max(18, 70 * leftProj.scale);
     ctx.font = `900 ${fontSize}px "Cinzel", serif`;
     ctx.textAlign = 'center';
@@ -674,9 +1050,16 @@ export class CrowdRunner {
     ctx.strokeStyle = '#0c1a2a';
     const tx = (x1 + x2) / 2;
     const ty = (y1 + y2) / 2 + fontSize * 0.35;
-    ctx.strokeText(txt, tx, ty);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(txt, tx, ty);
+    ctx.strokeText(label, tx, ty);
+    ctx.fillStyle = textColor;
+    ctx.fillText(label, tx, ty);
+    // tiny label below for power-ups
+    if (side.kind === 'shield' || side.kind === 'magnet' || side.kind === 'mult') {
+      const sub = side.kind === 'shield' ? 'SHIELD' : side.kind === 'magnet' ? 'MAGNET' : 'DOUBLE';
+      ctx.font = `700 ${Math.max(8, 14 * leftProj.scale)}px "DM Sans", sans-serif`;
+      ctx.fillStyle = '#0c1a2a';
+      ctx.fillText(sub, tx, ty + fontSize * 0.5);
+    }
     ctx.textAlign = 'left';
   }
 
@@ -698,17 +1081,15 @@ export class CrowdRunner {
   }
 
   _drawCrew(ctx) {
-    // draw all crew members + the player (captain) centered
     const baseX = this.player.x;
     const baseZ = this.player.z;
-    // sort crew by their z offset so closer ones overlap further
     const all = this.crew.map((c, i) => ({
       ox: c.ox + Math.sin(c.jitterT) * 0.02,
       oz: c.oz + Math.sin(c.jitterT * 0.7) * 0.04,
       isCaptain: i === 0,
       idx: i,
     }));
-    all.sort((a, b) => b.oz - a.oz); // far first
+    all.sort((a, b) => b.oz - a.oz);
     for (const m of all) {
       const proj = this._project(baseX + m.ox, baseZ + m.oz);
       this._drawPirate(ctx, proj, m.isCaptain, m.idx);
@@ -720,51 +1101,36 @@ export class CrowdRunner {
     const bob = Math.sin(this.tFrame * 0.35 + idx * 0.4) * 2;
     const x = proj.x;
     const y = proj.y;
-    // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath();
     ctx.ellipse(x, y - 2, 20 * s, 5 * s, 0, 0, Math.PI*2);
     ctx.fill();
-
     const bodyH = (captain ? 78 : 64) * s;
     const bodyW = (captain ? 36 : 30) * s;
     const headR = (captain ? 12 : 10) * s;
     const top = y - bodyH - bob;
-
     // legs
     ctx.fillStyle = '#1a1208';
     const legW = bodyW * 0.32;
     const legSwing = Math.sin(this.tFrame * 0.5 + idx * 0.6) * 3 * s;
     ctx.fillRect(x - bodyW/2 + 2, y - bodyH * 0.35, legW, bodyH * 0.32 + Math.max(0, legSwing));
     ctx.fillRect(x + bodyW/2 - legW - 2, y - bodyH * 0.35, legW, bodyH * 0.32 + Math.max(0, -legSwing));
-
-    // coat
     const coatColor = captain ? '#7a221d' : (idx % 3 === 0 ? '#a8302b' : (idx % 3 === 1 ? '#5a3a10' : '#2a4a3a'));
     ctx.fillStyle = coatColor;
     ctx.fillRect(x - bodyW/2, top + headR * 1.6, bodyW, bodyH - headR * 1.6 - bodyH * 0.32);
-    // gold trim for captain
     if (captain) {
       ctx.fillStyle = '#f6c860';
       ctx.fillRect(x - bodyW/2, top + headR * 1.6, bodyW, 2 * s);
       ctx.fillRect(x - bodyW/2, top + bodyH * 0.55, bodyW, 2 * s);
     }
-    // belt
     ctx.fillStyle = '#2a1a08';
     ctx.fillRect(x - bodyW/2, top + bodyH * 0.62, bodyW, 4 * s);
     ctx.fillStyle = '#f6c860';
     ctx.fillRect(x - 3*s, top + bodyH * 0.62, 6 * s, 4 * s);
-
-    // head
     ctx.fillStyle = '#e8c39a';
-    ctx.beginPath();
-    ctx.arc(x, top + headR, headR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // beard / mouth
+    ctx.beginPath(); ctx.arc(x, top + headR, headR, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#1a1208';
     ctx.fillRect(x - headR * 0.6, top + headR * 1.1, headR * 1.2, headR * 0.5);
-
-    // hat (tricorn)
     ctx.fillStyle = '#0d0a05';
     ctx.beginPath();
     ctx.moveTo(x - headR * 1.4, top + headR * 0.4);
@@ -773,35 +1139,44 @@ export class CrowdRunner {
     ctx.lineTo(x - headR * 0.9, top - headR * 0.6);
     ctx.closePath();
     ctx.fill();
-    // hat trim (gold for captain)
     ctx.fillStyle = captain ? '#f6c860' : '#3a2a1a';
     ctx.fillRect(x - headR * 1.2, top + headR * 0.3, headR * 2.4, 1.8 * s);
-
-    // skull badge for captain
     if (captain && s > 0.18) {
       ctx.fillStyle = '#f4e8c1';
-      ctx.beginPath();
-      ctx.arc(x, top - headR * 0.05, 3 * s, 0, Math.PI*2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(x, top - headR * 0.05, 3 * s, 0, Math.PI*2); ctx.fill();
     }
-
-    // gun (pistol)
-    if (s > 0.18) {
+    // gun (musket pointing up-forward)
+    if (s > 0.16) {
+      ctx.save();
+      ctx.translate(x, top + bodyH * 0.45);
+      // wood stock
       ctx.fillStyle = '#6b4423';
-      ctx.fillRect(x + bodyW/2, top + bodyH * 0.4, 6 * s, 6 * s);
+      ctx.fillRect(0, -2 * s, 9 * s, 6 * s);
+      // brass barrel pointing forward (up)
       ctx.fillStyle = '#c8923a';
-      ctx.fillRect(x + bodyW/2 + 4 * s, top + bodyH * 0.4 - 1 * s, 10 * s, 3 * s);
-      // muzzle flicker occasionally
-      if ((this.tFrame + idx * 7) % 14 === 0) {
-        ctx.fillStyle = '#ffd24a';
-        ctx.beginPath(); ctx.arc(x + bodyW/2 + 16 * s, top + bodyH * 0.4 + 0.5 * s, 4 * s, 0, Math.PI*2); ctx.fill();
-      }
+      ctx.fillRect(2 * s, -16 * s, 4 * s, 14 * s);
+      // muzzle highlight
+      ctx.fillStyle = '#f6c860';
+      ctx.fillRect(2 * s, -17 * s, 4 * s, 2 * s);
+      ctx.restore();
     }
+  }
+
+  _drawBullet(ctx, bu) {
+    if (bu.z > FAR_Z || bu.z < -1) return;
+    const proj = this._project(bu.x, bu.z);
+    const r = Math.max(1.5, 4 * proj.scale);
+    // tracer
+    ctx.strokeStyle = 'rgba(246,200,96,0.55)';
+    ctx.lineWidth = Math.max(1, 2 * proj.scale);
+    const back = this._project(bu.x, bu.z - 1.2);
+    ctx.beginPath(); ctx.moveTo(back.x, back.y - 30 * back.scale); ctx.lineTo(proj.x, proj.y - 30 * proj.scale); ctx.stroke();
+    ctx.fillStyle = '#fff5d6';
+    ctx.beginPath(); ctx.arc(proj.x, proj.y - 30 * proj.scale, r, 0, Math.PI*2); ctx.fill();
   }
 
   _drawEnemyGroup(ctx, eg) {
     if (eg.z > FAR_Z || eg.z < -2) return;
-    // draw up to eg.count enemies using their scattered offsets
     const max = Math.min(eg.count, eg.scattered.length);
     const drawList = [];
     for (let i = 0; i < max; i++) {
@@ -815,7 +1190,6 @@ export class CrowdRunner {
       const proj = this._project(e.px, e.pz);
       this._drawSkeleton(ctx, proj);
     }
-    // group count badge
     if (eg.z > 2 && eg.z < FAR_Z - 5) {
       const top = this._project(0, eg.z);
       const txt = String(eg.count);
@@ -837,30 +1211,108 @@ export class CrowdRunner {
     const x = proj.x, y = proj.y;
     const bodyH = 64 * s, bodyW = 28 * s, headR = 10 * s;
     const top = y - bodyH;
-    // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath();
-    ctx.ellipse(x, y - 1, 16 * s, 4 * s, 0, 0, Math.PI*2); ctx.fill();
-    // legs
+    ctx.beginPath(); ctx.ellipse(x, y - 1, 16 * s, 4 * s, 0, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#e8e0c8';
     ctx.fillRect(x - bodyW/2 + 2, y - bodyH * 0.32, 5 * s, bodyH * 0.32);
     ctx.fillRect(x + bodyW/2 - 7 * s, y - bodyH * 0.32, 5 * s, bodyH * 0.32);
-    // robe
     ctx.fillStyle = '#2a2a3a';
     ctx.fillRect(x - bodyW/2, top + headR * 1.8, bodyW, bodyH - headR * 1.8 - bodyH * 0.32);
-    // rib bones
     ctx.fillStyle = '#e8e0c8';
     ctx.fillRect(x - bodyW/2 + 3*s, top + headR * 2, 2*s, bodyH * 0.4);
     ctx.fillRect(x + bodyW/2 - 5*s, top + headR * 2, 2*s, bodyH * 0.4);
-    // skull
     ctx.fillStyle = '#f4e8c1';
     ctx.beginPath(); ctx.arc(x, top + headR, headR, 0, Math.PI*2); ctx.fill();
-    // eyes
     ctx.fillStyle = '#000';
     ctx.fillRect(x - headR * 0.5, top + headR * 0.8, 2.5*s, 3*s);
     ctx.fillRect(x + headR * 0.1, top + headR * 0.8, 2.5*s, 3*s);
-    // bandana (red helmet vibe)
     ctx.fillStyle = '#c43b2a';
     ctx.fillRect(x - headR, top + headR * 0.2, headR * 2, headR * 0.6);
+  }
+
+  _drawBoss(ctx, boss) {
+    const proj = this._project(boss.x, boss.z);
+    const s = proj.scale;
+    const x = proj.x;
+    const baseY = proj.y;
+    const flash = boss.flash > 0 ? 0.4 : 0;
+    boss.flash = Math.max(0, boss.flash - 0.016);
+
+    const dying = boss.dying;
+    const scale = dying ? clamp(1 + boss.dyingT * 0.2, 0.5, 1.4) : 1;
+    const opacity = dying ? clamp(boss.dyingT, 0, 1) : 1;
+    if (dying) boss.dyingT -= 0.016;
+
+    ctx.globalAlpha = opacity;
+
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(x, baseY - 4, 120 * s * scale, 18 * s * scale, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    const headR = 70 * s * scale;
+    const cy = baseY - 110 * s * scale;
+    // tentacles (4 wavy lines hanging down)
+    ctx.strokeStyle = '#3a2a4a';
+    ctx.lineWidth = Math.max(2, 12 * s * scale);
+    for (let i = -2; i <= 2; i++) {
+      if (i === 0) continue;
+      const tx = x + i * 30 * s * scale;
+      ctx.beginPath();
+      ctx.moveTo(tx, cy + headR * 0.7);
+      const wave = Math.sin(this.tFrame * 0.1 + i) * 18 * s * scale;
+      ctx.quadraticCurveTo(tx + wave, cy + headR * 1.6, tx + wave * 0.5, baseY - 8 * s * scale);
+      ctx.stroke();
+    }
+    // body — giant skull
+    const skullGrad = ctx.createRadialGradient(x - headR * 0.3, cy - headR * 0.3, headR * 0.1, x, cy, headR);
+    skullGrad.addColorStop(0, '#fffaea');
+    skullGrad.addColorStop(0.7, '#e0d3a8');
+    skullGrad.addColorStop(1, '#7a6a40');
+    ctx.fillStyle = flash > 0 ? '#ffcccc' : skullGrad;
+    ctx.beginPath(); ctx.ellipse(x, cy, headR, headR * 0.95, 0, 0, Math.PI*2); ctx.fill();
+    // eye sockets glowing red
+    ctx.fillStyle = '#1a0a0a';
+    ctx.beginPath(); ctx.arc(x - headR * 0.32, cy - headR * 0.1, headR * 0.22, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + headR * 0.32, cy - headR * 0.1, headR * 0.22, 0, Math.PI*2); ctx.fill();
+    // inner glow
+    const eyeGlow = (Math.sin(this.tFrame * 0.2) + 1) * 0.5;
+    ctx.fillStyle = `rgba(255, ${80 - eyeGlow * 30}, 50, ${0.7 + eyeGlow * 0.3})`;
+    ctx.beginPath(); ctx.arc(x - headR * 0.32, cy - headR * 0.1, headR * 0.12, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + headR * 0.32, cy - headR * 0.1, headR * 0.12, 0, Math.PI*2); ctx.fill();
+    // jaw / teeth
+    ctx.fillStyle = '#1a0a0a';
+    ctx.fillRect(x - headR * 0.45, cy + headR * 0.25, headR * 0.9, headR * 0.35);
+    ctx.fillStyle = '#fffaea';
+    for (let i = 0; i < 6; i++) {
+      const tx = x - headR * 0.4 + i * (headR * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(tx, cy + headR * 0.27);
+      ctx.lineTo(tx + headR * 0.06, cy + headR * 0.55);
+      ctx.lineTo(tx + headR * 0.12, cy + headR * 0.27);
+      ctx.closePath(); ctx.fill();
+    }
+    // nasal cavity
+    ctx.fillStyle = '#1a0a0a';
+    ctx.beginPath();
+    ctx.moveTo(x, cy + headR * 0.05);
+    ctx.lineTo(x - headR * 0.08, cy + headR * 0.2);
+    ctx.lineTo(x + headR * 0.08, cy + headR * 0.2);
+    ctx.closePath(); ctx.fill();
+    // crown (kraken horns)
+    ctx.fillStyle = '#3a2a4a';
+    ctx.beginPath();
+    ctx.moveTo(x - headR * 0.5, cy - headR * 0.65);
+    ctx.lineTo(x - headR * 0.8, cy - headR * 1.1);
+    ctx.lineTo(x - headR * 0.35, cy - headR * 0.85);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + headR * 0.5, cy - headR * 0.65);
+    ctx.lineTo(x + headR * 0.8, cy - headR * 1.1);
+    ctx.lineTo(x + headR * 0.35, cy - headR * 0.85);
+    ctx.closePath(); ctx.fill();
+
+    ctx.globalAlpha = 1;
   }
 }
