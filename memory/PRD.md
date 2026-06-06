@@ -6,7 +6,14 @@
 > Follow-up: "make game more like this action, and use touch controls" (with a Count-Masters style reference image — bridge, gates, crowd vs crowd)
 
 ## Vision
-A polished pirate-themed "Crowd Runner" game: lead a single captain across an endless red-rope bridge, recruit pirates through blue gates, dodge red gates, head-on clash with skeleton war bands, all in a faux-3D perspective with sunset atmosphere.
+A polished pirate-themed crowd runner ("Captnhack Attack"): lead a single captain across an endless red-rope bridge, recruit pirates through blue gates, dodge red gates, head-on clash with skeleton war bands, dodge boss cannons, and survive the Sea-Witch's summoning waves.
+
+## Current Build (2026-02 — branded Captnhack Attack)
+### Branding
+- Title: **CAPTNHACK ATTACK** (pink + brass gradient)
+- Splash artwork: `/public/images/splash.png` (Captain Hack with crowd)
+- Used on menu header & game-over card
+- Tagline: "Plunder · Pillage · Persist"
 
 ## What's Implemented (2026-02)
 ### Engine
@@ -16,13 +23,14 @@ A polished pirate-themed "Crowd Runner" game: lead a single captain across an en
 
 ### Gameplay
 - Player starts as 1 captain, grows crew via gates
-- **Gate types**: Blue (+N), Red (-N), Green ×2 / ×3 (multiply crew), Orange ×½ (halve crew), Shield (6s invuln), Magnet (6s coin pull)
-- Skeleton bands charge at the player; crew shoots back
-- **Crew muskets** — only fire while FIRE button or Space is held
-- **Skull Kraken Boss every 500m**:
-  - **Mk I** (500m): cannon-equipped — fires cannonballs you must dodge sideways
-  - **Mk II** (1000m+): adds a **sweeping tentacle attack** with red telegraph zone then sweep
-  - On defeat: drops a cannon worth **+10 crew** + 500 score + coin shower
+- **Gate types**: Blue (+N), Red (-N), Green ×2 / ×3 (multiply), Orange ×½ (halve), Shield, Magnet
+- **Double-negative gates have a safe gap** in the middle — center up to thread through cleanly
+- More enemies, less + bias (rebalanced spawn probabilities) — harder, sweatier runs
+- Skeleton bands charge at the player; crew shoots back when FIRE held
+- **Bosses**:
+  - **Mk I @ 500 m**: cannon-equipped. Each hit costs **−10 crew**. No +crew reward on kill — just 500 score + coin shower.
+  - **Mk II @ 1000 m+**: cannon + sweeping tentacle (red telegraph then 0.9 s sweep, −4 to −6 crew on hit)
+  - **Mk III Sea-Witch @ 1500 m+**: green-skull witch with pulsing summon aura — periodically summons **skeleton waves** in front of her on top of the cannon and tentacle attacks
 - Coin trails
 - Score = distance·2 + kills·10 + coins·5 + crew·15 + bosses·500
 - Game over when crew hits 0

@@ -12,28 +12,44 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
     >
       <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-10 max-w-6xl w-full items-start">
         <div className="space-y-7 fade-up">
-          <div className="flex items-center gap-4">
-            <Logo size={72} data-testid="app-logo" />
+          <div className="flex items-center gap-5">
+            {/* Splash character (Captnhack himself) */}
+            <img
+              src="/images/splash.png"
+              alt="Captnhack"
+              data-testid="splash-image"
+              className="sway"
+              style={{
+                width: 180,
+                height: 180,
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 12px 28px rgba(0,0,0,0.55)) drop-shadow(0 0 22px rgba(255,90,180,0.35))',
+              }}
+            />
             <div>
-              <div className="flex items-center gap-2 text-[#f6c860] font-display tracking-[0.4em] text-[10px] uppercase">
+              <div className="flex items-center gap-2 text-[#ff7ad9] font-display tracking-[0.4em] text-[10px] uppercase">
                 <Anchor size={12} /> A Pirate Crew Brawl
               </div>
               <div className="font-pirate text-[#d8c89a] tracking-[0.15em] text-sm mt-1">Plunder · Pillage · Persist</div>
             </div>
           </div>
-          <h1 className="font-pirate text-6xl md:text-7xl lg:text-8xl leading-[0.95] text-[#f4e8c1] title-glow">
-            Pirate Crew<br />
-            <span className="text-[#f6c860]">Runner</span>
+          <h1
+            className="font-pirate text-6xl md:text-7xl lg:text-8xl leading-[0.95] title-glow"
+            style={{ color: '#f4e8c1' }}
+            data-testid="game-title"
+          >
+            <span style={{ color: '#ff7ad9', textShadow: '0 0 18px rgba(255,122,217,0.55), 0 2px 0 #2a1a08, 0 4px 0 #4a2e10, 0 6px 18px rgba(0,0,0,0.6)' }}>CAPTNHACK</span><br />
+            <span className="text-[#f6c860]">ATTACK</span>
           </h1>
           <p className="text-[#d8c89a] text-base md:text-lg max-w-xl leading-relaxed">
-            Lead your crew across an endless red-rope bridge through{' '}
+            Captain Hack is back. Surf the endless red-rope bridge through{' '}
             <span className="text-[#d57a3a] font-bold">sunset</span>,{' '}
             <span className="text-[#9aa6c0] font-bold">storm</span>, and{' '}
             <span className="text-[#3a3a5e] font-bold">night</span>. Recruit pirates at{' '}
             <span className="text-[#5ec8ff] font-bold">blue gates</span>, dodge{' '}
             <span className="text-[#ff5e6c] font-bold">red gates</span>, and let your crew's
-            muskets shred skeleton war-bands. Every <span className="gold-text font-bold">500 m</span>, a
-            Skull Kraken rises from the deep. Bring enough guns.
+            muskets shred a sea of skeletons. Every <span className="gold-text font-bold">500 m</span>, a
+            Skull Kraken rises. At <span className="gold-text font-bold">1 500 m</span> the Sea-Witch arrives — and her bones come for you.
           </p>
 
           <div className="flex flex-wrap gap-3 items-center">
@@ -91,13 +107,16 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
                 desc="Charging mob. Your crew shoots back — hold FIRE." />
               <RuleRow color="#a8302b" icon={<Crosshair size={14} />}
                 title="Skull Kraken (Mk I @ 500m)"
-                desc="Cannon-equipped boss. Dodge cannonballs, empty your magazines." />
+                desc="Cannon-equipped. Each hit costs you 10 men — dodge sideways." />
               <RuleRow color="#7a3b8e" icon={<Crosshair size={14} />}
                 title="Skull Kraken Mk II (1 000 m+)"
-                desc="Adds a sweeping tentacle attack. Telegraph then sweep — dodge sideways." />
-              <RuleRow color="#bdf67a" icon={<Users size={14} />}
-                title="Boss Bounty"
-                desc="Every fallen kraken drops a cannon worth +10 crew + 500 score." />
+                desc="Cannon + sweeping tentacle. Telegraph then sweep." />
+              <RuleRow color="#7be07b" icon={<Skull size={14} />}
+                title="Sea-Witch Mk III (1 500 m+)"
+                desc="Summons skeleton waves on top of the cannon & sweep — the bones never end." />
+              <RuleRow color="#bdf67a" icon={<Plus size={14} />}
+                title="Threaded Lane"
+                desc="Double-red gates leave a narrow safe lane in the middle. Center up to thread it." />
               <RuleRow color="#8eb4ff" icon={<CloudRain size={14} />}
                 title="Shifting Tides"
                 desc="The bridge rotates through sunset, dawn, storm & night biomes." />

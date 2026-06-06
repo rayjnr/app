@@ -75,7 +75,12 @@ export default function GameOver({ state, onRestart, onMenu, onSubmit, submittin
     >
       <Card className="parchment p-8 max-w-lg w-full fade-up max-h-[95vh] overflow-y-auto">
         <div className="flex flex-col items-center text-center">
-          <Logo size={64} glow={false} className="mb-1 opacity-70" />
+          <img
+            src="/images/splash.png"
+            alt="Captnhack"
+            className="w-20 h-20 object-contain opacity-90 -mb-2"
+            style={{ filter: 'drop-shadow(0 6px 18px rgba(0,0,0,0.45))' }}
+          />
           <Skull size={40} className="text-[#5a1a0a] mb-2 sway -mt-2" />
           <div className="font-pirate text-5xl text-[#2a1a08] title-glow" style={{ textShadow: '0 2px 0 #6b4423' }}>
             Dead Men Tell No Tales

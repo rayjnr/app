@@ -81,7 +81,7 @@ export async function buildShareCard({ name, score, distance, coins, kills, crew
   ctx.fillStyle = PALETTE.ink;
   ctx.font = '900 64px "Cinzel", serif';
   ctx.textAlign = 'left';
-  ctx.fillText('PIRATE CREW RUNNER', px + 220, py + 110);
+  ctx.fillText('CAPTNHACK ATTACK', px + 220, py + 110);
   ctx.font = '700 22px "DM Sans", sans-serif';
   ctx.fillStyle = PALETTE.ink2;
   ctx.fillText('A Captain\u2019s Tale Inked in the Ledger', px + 220, py + 142);
@@ -213,7 +213,7 @@ function safe(s) {
 
 export function buildShareText({ name, score, distance, kills, coins }) {
   return `⚓ ${name || 'Captain'} just pillaged ${score.toLocaleString()} doubloons ` +
-    `across ${distance}m, slew ${kills} skeletons, and pocketed ${coins} coins in Pirate Crew Runner. ` +
+    `across ${distance}m, slew ${kills} skeletons, and pocketed ${coins} coins in Captnhack Attack. ` +
     `Out-plunder me: ${window.location.origin}`;
 }
 

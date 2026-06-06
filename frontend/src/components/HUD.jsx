@@ -126,18 +126,6 @@ export default function HUD({ state, onPause, onMute, onFireDown, onFireUp }) {
         <Flame size={28} className="absolute" style={{ opacity: 0.85, marginTop: -22 }} />
         <span className="mt-3">FIRE</span>
       </button>
-
-      {/* Drag hint */}
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 text-center pointer-events-none" data-testid="drag-hint">
-        <div className="hud-panel rounded-md px-4 py-2 inline-flex items-center gap-4 flicker">
-          <span className="font-display text-[#d8c89a] text-xs uppercase tracking-[0.3em]">
-            ← drag to steer
-          </span>
-          <span className="font-display text-[#ff7a5c] text-xs uppercase tracking-[0.3em]">
-            hold to fire
-          </span>
-        </div>
-      </div>
     </>
   );
 }

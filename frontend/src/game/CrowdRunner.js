@@ -220,8 +220,8 @@ export class CrowdRunner {
     this.kills = 0;
     this.score = 0;
     this.speed = BASE_SPEED;
-    this.gateCd = 4;
-    this.enemyCd = 7;
+    this.gateCd = 3;
+    this.enemyCd = 3.5;     // spawn enemies more often
     this.coinCd = 1.5;
     this.dead = false;
     this.tFrame = 0;
@@ -355,7 +355,7 @@ export class CrowdRunner {
       this.enemyCd -= dt;
       if (this.enemyCd <= 0) {
         this._spawnEnemyGroup();
-        this.enemyCd = rand(5.5, 8.5) - Math.min(2.5, this.distance / 400);
+        this.enemyCd = rand(2.5, 4.5) - Math.min(2.0, this.distance / 350);
       }
       this.coinCd -= dt;
       if (this.coinCd <= 0) {
@@ -390,8 +390,16 @@ export class CrowdRunner {
     // Gate interaction
     for (const g of this.gates) {
       if (!g.applied && g.z <= PLAYER_Z + 0.6 && g.z >= PLAYER_Z - 0.6) {
-        const side = this.player.x < 0 ? g.left : g.right;
-        this._applyGate(side, g);
+        // Double-negative gates leave a safe gap in the middle: if player is centered, no penalty
+        if (g.gap && Math.abs(this.player.x) <= g.gapW) {
+          const proj = this._project(this.player.x, 0.5);
+          this._floatTextAt(proj.x, proj.y - 100, 'THREADED!', '#bdf67a', 1.2);
+          this._addBurst(proj.x, proj.y - 60, '#bdf67a', 16);
+          this.sfx.gatePos();
+        } else {
+          const side = this.player.x < 0 ? g.left : g.right;
+          this._applyGate(side, g);
+        }
         g.applied = true;
       }
     }
@@ -564,13 +572,14 @@ export class CrowdRunner {
     const positive = (val) => ({ val, kind: 'add' });
     const negative = (val) => ({ val: -val, kind: 'sub' });
     const baseAdd = 4 + (Math.random() * 6 | 0);
-    const baseSub = 3 + (Math.random() * 5 | 0);
+    const baseSub = 4 + (Math.random() * 6 | 0);
     const lPos = Math.random() < 0.5;
     let left = lPos ? positive(baseAdd) : negative(baseSub);
     let right = lPos ? negative(baseSub) : positive(baseAdd);
     const r = Math.random();
-    if (r > 0.94) {
-      // pair of multipliers — one rewarding, one punishing (or rare double-good)
+    // Rebalanced odds: harder & meaner, with rare multiplier rewards
+    if (r > 0.96) {
+      // very rare multiplier pair
       const variants = [
         { kind: 'mult', val: 3, label: '×3' },
         { kind: 'mult', val: 2, label: '×2' },
@@ -578,9 +587,8 @@ export class CrowdRunner {
       ];
       left = variants[Math.random() * variants.length | 0];
       right = variants[Math.random() * variants.length | 0];
-      // Ensure they're not both ×3 (too generous)
       if (left.val === 3 && right.val === 3) right = { kind: 'half', val: 0.5, label: '×½' };
-    } else if (r > 0.88) {
+    } else if (r > 0.92) {
       // power-up gate
       const choices = ['shield', 'magnet', 'mult'];
       const pType = choices[Math.random() * choices.length | 0];
@@ -588,27 +596,38 @@ export class CrowdRunner {
         ? (Math.random() < 0.3 ? { kind: 'mult', val: 3, label: '×3' } : { kind: 'mult', val: 2, label: '×2' })
         : { kind: pType, val: 5 };
       if (Math.random() < 0.5) left = pSide; else right = pSide;
-    } else if (r > 0.82) {
-      left = positive(2 + (Math.random()*4|0)); right = positive(2 + (Math.random()*4|0));
-    } else if (r > 0.76) {
-      left = negative(2 + (Math.random()*3|0)); right = negative(2 + (Math.random()*3|0));
+    } else if (r > 0.55) {
+      // Twice as common: double-negative pair — leaves a thin SAFE GAP between them
+      const l = 3 + (Math.random() * 5 | 0);
+      const rv = 3 + (Math.random() * 5 | 0);
+      left = negative(l); right = negative(rv);
+      // Mark a center gap so player can thread through
+      this.gates.push({
+        z: this.spawnZ, left, right, applied: false,
+        gap: true,                 // narrow safe lane in the middle
+        gapW: 0.18,                // half-width of safe zone in world units
+      });
+      return;
+    } else if (r > 0.45) {
+      // double-positive (rare now)
+      left = positive(2 + (Math.random()*3|0)); right = positive(2 + (Math.random()*3|0));
     }
     this.gates.push({ z: this.spawnZ, left, right, applied: false });
   }
 
   _spawnEnemyGroup() {
-    const n = 3 + Math.floor(this.distance / 60) + (Math.random() * 4 | 0);
+    // tougher curve — more skeletons earlier
+    const n = 5 + Math.floor(this.distance / 45) + (Math.random() * 5 | 0);
     const scattered = [];
     for (let i = 0; i < n; i++) {
-      scattered.push({ ox: rand(-0.65, 0.65), oz: rand(-0.4, 0.6) });
+      scattered.push({ ox: rand(-0.75, 0.75), oz: rand(-0.5, 0.7) });
     }
-    // Skeletons charge toward the player — independent speed on top of world scroll
     this.enemyGroups.push({
       z: this.spawnZ + 5,
       count: n,
       scattered,
       resolved: false,
-      chargeSpeed: rand(6, 10) + this.distance / 200,
+      chargeSpeed: rand(8, 12) + this.distance / 180,
     });
   }
 
@@ -633,11 +652,14 @@ export class CrowdRunner {
       // tentacle sweep available from tier 1 (Mk II)
       hasTentacle: tier >= 1,
       tentacleCd: 5.0,
-      tentaclePhase: 'idle',  // idle | telegraph | sweep
+      tentaclePhase: 'idle',
       tentaclePhaseT: 0,
       tentacleX: 0,
       tentacleSweepFrom: 0,
       tentacleSweepTo: 0,
+      // sea-witch summoning (Mk III tier 2+)
+      isWitch: tier >= 2,
+      summonCd: 4.5,
       // x-axis drift for boss
       driftT: 0,
     };
@@ -653,26 +675,19 @@ export class CrowdRunner {
     this.bossesDefeated += 1;
     this.nextBossAt += 500;
     this.score += 500;
-    // Cannon reward: drop a cannon that grants +10 men
-    const reward = 10;
-    const before = this.crewCount;
-    this._setCrewCount(before + reward);
     this.sfx.bossDie();
-    this.sfx.powerup();
     this._screenShake(0.8);
     const proj = this._project(this.boss.x, this.boss.z);
     this._addBurst(proj.x, proj.y - 100 * proj.scale, '#f6c860', 60);
     this._addBurst(proj.x, proj.y - 100 * proj.scale, '#ff7a2a', 40);
-    this._floatTextAt(proj.x, proj.y - 200 * proj.scale, '+500', '#f6c860', 1.8);
-    this._floatTextAt(proj.x, proj.y - 140 * proj.scale, `+${reward} CREW`, '#bdf67a', 2.2);
-    // Trail of pickup-coins burst from boss
-    for (let i = 0; i < 12; i++) {
+    this._floatTextAt(proj.x, proj.y - 160 * proj.scale, '+500', '#f6c860', 1.8);
+    // Coin shower as the reward (no crew bonus)
+    for (let i = 0; i < 10; i++) {
       this.pickups.push({
         x: rand(-0.5, 0.5), z: this.boss.z - 1 + Math.random() * 2,
         kind: 'coin', taken: false,
       });
     }
-    // schedule removal
     setTimeout(() => { if (this.boss && this.boss.dying) this.boss = null; }, 800);
   }
 
@@ -734,6 +749,37 @@ export class CrowdRunner {
         }
       }
     }
+    // Sea-witch summoning (Mk III+)
+    if (b.isWitch) {
+      b.summonCd -= dt;
+      if (b.summonCd <= 0) {
+        b.summonCd = rand(4.5, 6.5);
+        this._summonSkeletonWave();
+      }
+    }
+  }
+
+  _summonSkeletonWave() {
+    // Spawn a wave of skeletons just in front of the boss, charging at player
+    if (!this.boss) return;
+    const n = 4 + (Math.random() * 4 | 0);
+    const scattered = [];
+    for (let i = 0; i < n; i++) {
+      scattered.push({ ox: rand(-0.7, 0.7), oz: rand(-0.3, 0.5) });
+    }
+    this.enemyGroups.push({
+      z: Math.max(this.boss.z - 4, 6),
+      count: n,
+      scattered,
+      resolved: false,
+      chargeSpeed: rand(10, 14),
+    });
+    // Visual: green summoning burst around boss
+    const proj = this._project(this.boss.x, this.boss.z);
+    this._addBurst(proj.x, proj.y - 120, '#7be07b', 30);
+    this._floatTextAt(proj.x, proj.y - 220 * proj.scale, 'SKELETON WAVE!', '#7be07b', 1.4);
+    this._screenShake(0.25);
+    this.sfx.powerup();
   }
 
   _bossFireCannon() {
@@ -743,10 +789,10 @@ export class CrowdRunner {
     const aimX = clamp(this.player.x + this.player.targetX * 0.2, -ROAD_HALF, ROAD_HALF);
     this.cannonBalls.push({
       x: b.x, z: b.z - 1,
-      vx: (aimX - b.x) * 0.6,   // gentle lateral correction
-      vz: -18,                   // travels toward camera
+      vx: (aimX - b.x) * 0.6,
+      vz: -18,
       life: 3.5,
-      dmg: 3 + b.tier,
+      dmg: 10,   // cannon hit costs the player 10 men
     });
     this.sfx.bossHit();
     this._screenShake(0.18);
@@ -1181,6 +1227,46 @@ export class CrowdRunner {
     const midProj = this._project(0, g.z);
     const gateH = 130 * lProj.scale;
     const postW = 12 * lProj.scale + 2;
+
+    if (g.gap) {
+      // Two narrower panels with a safe gap in the middle (no penalty zone)
+      const gapHalf = (g.gapW || 0.18);
+      const innerL = this._project(-gapHalf, g.z);
+      const innerR = this._project(gapHalf, g.z);
+      this._drawGatePanel(ctx, lProj, innerL, gateH, g.left);
+      this._drawGatePanel(ctx, innerR, rProj, gateH, g.right);
+      ctx.fillStyle = '#1a2a40';
+      ctx.fillRect(lProj.x - postW/2, lProj.y - gateH, postW, gateH);
+      ctx.fillRect(rProj.x - postW/2, rProj.y - gateH, postW, gateH);
+      ctx.fillRect(innerL.x - postW/2, innerL.y - gateH, postW, gateH);
+      ctx.fillRect(innerR.x - postW/2, innerR.y - gateH, postW, gateH);
+      // Glow up the safe gap so the player sees the threadable lane
+      const safeGrad = ctx.createLinearGradient(innerL.x, innerL.y - gateH, innerR.x, innerR.y);
+      safeGrad.addColorStop(0, 'rgba(189,246,122,0.0)');
+      safeGrad.addColorStop(0.5, 'rgba(189,246,122,0.35)');
+      safeGrad.addColorStop(1, 'rgba(189,246,122,0.0)');
+      ctx.fillStyle = safeGrad;
+      ctx.fillRect(innerL.x, innerL.y - gateH, innerR.x - innerL.x, gateH);
+      // arrow icon glyph
+      const fs = Math.max(14, 28 * lProj.scale);
+      ctx.font = `900 ${fs}px "Cinzel", serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = Math.max(2, 4 * lProj.scale);
+      ctx.strokeStyle = '#0c1a2a';
+      ctx.strokeText('▲', midProj.x, lProj.y - gateH * 0.45);
+      ctx.fillStyle = '#bdf67a';
+      ctx.fillText('▲', midProj.x, lProj.y - gateH * 0.45);
+      ctx.textAlign = 'left';
+      // caps
+      ctx.fillStyle = '#bdf67a';
+      ctx.fillRect(innerL.x - postW/2, innerL.y - gateH, postW, 6);
+      ctx.fillRect(innerR.x - postW/2, innerR.y - gateH, postW, 6);
+      ctx.fillStyle = '#5ec8ff';
+      ctx.fillRect(lProj.x - postW/2, lProj.y - gateH, postW, 6);
+      ctx.fillRect(rProj.x - postW/2, rProj.y - gateH, postW, 6);
+      return;
+    }
+
     this._drawGatePanel(ctx, lProj, midProj, gateH, g.left);
     this._drawGatePanel(ctx, midProj, rProj, gateH, g.right);
     ctx.fillStyle = '#1a2a40';
@@ -1443,11 +1529,17 @@ export class CrowdRunner {
       ctx.quadraticCurveTo(tx + wave, cy + headR * 1.6, tx + wave * 0.5, baseY - 8 * s * scale);
       ctx.stroke();
     }
-    // body — giant skull
+    // body — giant skull (color shifts by tier — Mk III is sea-witch green)
     const skullGrad = ctx.createRadialGradient(x - headR * 0.3, cy - headR * 0.3, headR * 0.1, x, cy, headR);
-    skullGrad.addColorStop(0, '#fffaea');
-    skullGrad.addColorStop(0.7, '#e0d3a8');
-    skullGrad.addColorStop(1, '#7a6a40');
+    if (boss.isWitch) {
+      skullGrad.addColorStop(0, '#dfffe0');
+      skullGrad.addColorStop(0.7, '#7bcaa0');
+      skullGrad.addColorStop(1, '#1f5a3a');
+    } else {
+      skullGrad.addColorStop(0, '#fffaea');
+      skullGrad.addColorStop(0.7, '#e0d3a8');
+      skullGrad.addColorStop(1, '#7a6a40');
+    }
     ctx.fillStyle = flash > 0 ? '#ffcccc' : skullGrad;
     ctx.beginPath(); ctx.ellipse(x, cy, headR, headR * 0.95, 0, 0, Math.PI*2); ctx.fill();
     // eye sockets glowing red
@@ -1527,17 +1619,40 @@ export class CrowdRunner {
       ctx.fillStyle = fg;
       ctx.beginPath(); ctx.arc(cannonX + cannonW * 0.5, cannonY + cannonH * 0.05, flashR, 0, Math.PI*2); ctx.fill();
     }
-    // Mk II badge for tier 1+
+    // Mk II / Mk III badge for tier 1+
     if (boss.tier >= 1) {
-      ctx.fillStyle = '#f6c860';
+      ctx.fillStyle = boss.isWitch ? '#7be07b' : '#f6c860';
       ctx.font = `900 ${Math.max(10, 18 * s * scale)}px "Cinzel", serif`;
       ctx.textAlign = 'center';
       ctx.lineWidth = Math.max(2, 4 * s * scale);
       ctx.strokeStyle = '#3a1a08';
       const mkY = cy - headR * 1.25;
-      ctx.strokeText('Mk II', x, mkY);
-      ctx.fillText('Mk II', x, mkY);
+      const label = boss.isWitch ? 'Mk III · SEA-WITCH' : 'Mk II';
+      ctx.strokeText(label, x, mkY);
+      ctx.fillText(label, x, mkY);
       ctx.textAlign = 'left';
+    }
+
+    // Sea-witch summoning aura (pulsing green halo)
+    if (boss.isWitch && !boss.dying) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.tFrame * 0.18);
+      const auraR = headR * (1.6 + pulse * 0.2);
+      const aura = ctx.createRadialGradient(x, cy, headR * 0.8, x, cy, auraR);
+      aura.addColorStop(0, 'rgba(123,224,123,0)');
+      aura.addColorStop(0.7, `rgba(123,224,123,${0.18 + pulse * 0.12})`);
+      aura.addColorStop(1, 'rgba(20,80,40,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.arc(x, cy, auraR, 0, Math.PI*2); ctx.fill();
+      // floating bone wisps
+      for (let i = 0; i < 4; i++) {
+        const a = this.tFrame * 0.04 + i * (Math.PI / 2);
+        const r = headR * (1.2 + 0.15 * Math.sin(this.tFrame * 0.1 + i));
+        const bx = x + Math.cos(a) * r;
+        const by = cy + Math.sin(a) * r * 0.6;
+        ctx.fillStyle = 'rgba(220,255,220,0.7)';
+        ctx.fillRect(bx - 4, by - 1, 8, 2);
+        ctx.fillRect(bx - 1, by - 4, 2, 8);
+      }
     }
 
     ctx.globalAlpha = 1;
