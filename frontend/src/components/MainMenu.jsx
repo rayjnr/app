@@ -1,4 +1,4 @@
-import { Skull, Anchor, Hand, Coins, Users, Plus, Minus, Shield, Sparkles, Crosshair, CloudRain } from 'lucide-react';
+import { Skull, Anchor, Hand, Coins, Users, Plus, Minus, Shield, Sparkles, Crosshair, CloudRain, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -148,7 +148,29 @@ export default function MainMenu({ onStart, scores = [], scoresLoading }) {
       </div>
 
       {/* Floating Play CTA — dead-centre over the entire menu so it's the unmistakable focal point */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 z-20">
+        {scores.length > 0 && (
+          <div
+            className="pointer-events-auto flex items-center gap-2 px-5 py-2 rounded-full backdrop-blur-md"
+            data-testid="top-captain-banner"
+            style={{
+              background: 'rgba(7,16,28,0.65)',
+              border: '1px solid rgba(246,200,96,0.45)',
+              boxShadow: '0 0 22px rgba(246,200,96,0.25)',
+            }}
+          >
+            <Trophy size={14} className="text-[#f6c860]" />
+            <span className="text-[#a89671] font-display tracking-[0.25em] uppercase text-[10px]">
+              Top Captain
+            </span>
+            <span className="text-[#f4e8c1] font-bold text-sm truncate max-w-[160px]">
+              {scores[0].name}
+            </span>
+            <span className="gold-text font-bold text-sm tabular-nums">
+              {scores[0].score.toLocaleString()}
+            </span>
+          </div>
+        )}
         <Button
           size="lg"
           data-testid="start-game-btn"
